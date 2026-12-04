@@ -1,0 +1,25 @@
+{
+  "clip_id": "001",
+  "strict_manual": 38,
+  "detected": 38,
+  "matched": 34,
+  "missed": 4,
+  "unmatched_detections": 4,
+  "precision": 0.8947368421052632,
+  "recall": 0.8947368421052632,
+  "lane_correct": 34,
+  "lane_denominator": 34,
+  "class_correct": 24,
+  "class_denominator": 33,
+  "boundary_candidates": 1,
+  "tolerance_time_s": 0.5,
+  "tolerance_x_px": 35.0,
+  "confusion": {
+    "car -> car": 21,
+    "truck -> uncertain": 2,
+    "car -> uncertain": 6,
+    "truck -> truck": 3,
+    "car -> truck": 1,
+    "uncertain -> car": 1
+  }
+}

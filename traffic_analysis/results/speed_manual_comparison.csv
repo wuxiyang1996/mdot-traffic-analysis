@@ -1,0 +1,4 @@
+﻿clip_id,event_id,manual_lane,manual_gate_t_s,manual_transit_s,distance_m,manual_same_scale_mph,manual_same_scale_kmh,manual_timing_low_mph,manual_timing_low_kmh,manual_timing_high_mph,manual_timing_high_kmh,match_status,track_id,automatic_gate_t_s,automatic_mph,automatic_kmh,automatic_minus_manual_mph,automatic_minus_manual_kmh,automatic_fixed_260_330_mph,automatic_fixed_260_330_kmh
+001,M01,L3,0.966,0.734,20.859,63.57,102.31,53.79,86.57,77.7,125.04,estimated,4,1.033,61.51,98.99,-2.06,-3.32,62.94,101.29
+001,M07,L4,11.966,0.7,20.859,66.65,107.27,55.99,90.11,82.34,132.52,estimated,74,11.933,66.51,107.04,-0.14,-0.23,,
+001,M08,L3,14.266,0.833,20.859,56.02,90.15,48.29,77.71,66.69,107.32,no_matching_crossing,,,,,,,,

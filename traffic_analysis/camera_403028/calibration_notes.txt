@@ -1,0 +1,35 @@
+Camera 403028: directional counting and longitudinal distance calibration
+
+Camera view
+
+The site is I-95 south of I-195. The camera overlay reads “I-95 NORTH / NE.” From the site orientation, the near carriageway carrying vehicles toward the lower right of this view is interpreted as southbound I-95. Measurements cover this near carriageway. The reference image, video_reference.jpg, is a median composite of several original frames from the first recording on December 3, 2026. It shows fixed road markings for alignment. Vehicles visible in the composite do not represent a single instant.
+
+Counting line
+
+Pixel coordinates refer to the native 640 × 480 image, with the origin in the upper left. When the bottom-center of a vehicle box crosses y = 300 in the direction of increasing y, its x coordinate assigns it to one of five lanes. The six boundaries are [125, 190, 250, 308, 365, 420]. L1 is the auxiliary lane outside the double solid line. L5 borders the median. The markings at x = 250 and 365 are worn. Their positions were estimated from neighboring markings and local lane widths. Retain raw coordinates for reviewing vehicles that straddle a boundary or lie outside the gate. A pan, zoom or crop requires the geometry to be established again.
+
+Aerial measurements
+
+orthophoto_source.jpg is a north-up, 1,280 × 1,280 raster exported around the camera coordinates from Maryland's six-inch orthophotography service. An MD iMAP boundary query places the point in Baltimore County. The service description assigns the county to the 2025 acquisition. The specific flight date is unknown. The service identified source tile 35864702. The imagery is provided by the State of Maryland / MD iMAP, Department of Information Technology.
+https://mdgeodata.md.gov/imagery/rest/services/SixInch/SixInchImagery/ImageServer
+https://mdgeodata.md.gov/imap/rest/services/Boundaries/MD_PhysicalBoundaries/MapServer/0
+
+orthophoto_divider.jpg is a crop of the original aerial image rotated 37° counterclockwise. It marks the centers of seven consecutive white dashes. Measurements used pixel centers in the original aerial image. These were mapped to WGS84, and local ellipsoidal east and north components gave horizontal distances. The six successive center-to-center distances were 12.42, 12.32, 12.10, 12.40, 12.12 and 11.32 m, with a mean of 12.115 m. calibration.json records the image coordinates and longitude/latitude of each point, the exported bounds and the source links.
+
+From markings to speed
+
+In the same group of travel lanes, four consecutive visible dash centers, D1 through D4 on the L3/L4 divider, appear at y ≈ 246.5, 275.4, 317.5 and 384.0. Each adjacent interval was assigned the mean aerial spacing. The local longitudinal position in meters is s(y) = 77.8175 − 12213.0431 / (y − 89.5480). The origin is arbitrary. The aerial image and video agree on the road segment, divider and repeating dash interval. Individual paint marks were not registered one-to-one. This model supplies relative distance along the road. It cannot supply a vehicle's geographic coordinates.
+
+For tracks staying in L3 or L4 and between y = 246.5 and 384.0 inclusive, the interval-average speed in mph is (3600 / 1609.344) × [s(y2) − s(y1)] / (t2 − t1). Time in seconds comes from source frame presentation timestamps. One mile equals 1,609.344 m. The reference interval from y = 250 to y = 365 measures 31.78 m. Other lanes lack sufficiently clear reference markings. Speeds outside the calibrated range are excluded. Box truncation, occlusion and lane changes can shift the box's bottom-center, particularly for long vehicles or strong headlight glare.
+
+Uncertainty and independent checks
+
+Refitting the longitudinal model to three of the four video dash centers and predicting the omitted point gave a maximum position difference of about 0.073 m. This measures agreement between four markings and the fitted perspective model. Real-world speed accuracy is still unknown. If each endpoint of the 31.78 m reference interval is displaced by five pixels in the worst opposing directions, its first-order distance change is about 3.18 m. Tilting the image horizon by ±3° and refitting changed example intervals in the adjacent two lanes by up to about 1.1%. Both calculations are sensitivity tests under assumed perturbations. Road grade, the year of the aerial imagery and variation in actual dash spacing may also produce systematic error. Independent checks require synchronized radar measurements or surveyed road control points.
+
+Automatic track selection and manual comparison
+
+speed.py retains one row per crossing. eligibility_reason records whether a speed was available and why. Estimation requires a passing camera-alignment check, detector observations of the vehicle within the same source clip, travel within L3 or L4, and at least six in-range observations spanning at least 0.5 seconds and 65 vertical pixels. The trajectory must include observations on both sides of the counting line. The longest allowed gap between valid observations is 0.31 seconds. The software flags conditions such as truncated boxes, a position outside the assigned lane when projected to the counting line, abrupt jumps, backward movement or low detection confidence. An event added on motion evidence alone lacks a box trajectory for speed estimation.
+
+Track fitting uses the presentation timestamps of the accepted observations. Each pair separated by at least 0.25 seconds gives a distance/time slope. The median slope reduces the influence of frame-to-frame box jitter. Residuals, fit agreement and direction must also meet the quality thresholds. If a track spans both y = 260 and y = 330, interpolating between observations gives an additional two-line speed estimate. A track is excluded if the two estimates differ both by more than 10 / 1.609344 mph (about 6.21 mph) and by more than 10% of the primary estimate. In results/speed_summary.csv, fixed_gate_comparisons counts tracks supporting both methods. Both use the same site scale.
+
+results/speed_manual_comparison.csv compares three manual timings against same-clip, same-lane crossing events within ±0.45 seconds. Each row records the match or missing result. Manual speeds use the same provisional distance as the automatic estimates, so the comparison checks vehicle matching and timing. Each manually read endpoint allows a variation of ±2 source frames. Opposing shifts at the two endpoints give the upper and lower timing limits.

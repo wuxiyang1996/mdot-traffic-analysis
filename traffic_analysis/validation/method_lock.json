@@ -1,0 +1,14 @@
+﻿{
+    "locked_et":  "2026-12-03T23:31:38.0727846-05:00",
+    "development_clip":  "001",
+    "unseen_manual_clip":  "018",
+    "manual_holdout_sha256_before_disclosure":  "cf25b8705043fe8336a47307a7191ee5e1f7674411e1180e55f5b21244b4b638",
+    "source_sha256":  {
+                          "infer.py":  "a212cb9795fdba404ac743e4f73571d7ec811d4565c8d2f70b0c75c0b91bff96",
+                          "measure.py":  "1001415827c5530a9a27b241e586b7c4b4b5c10aead59c5ca4d8f16bfd6854b1",
+                          "motion.py":  "f35d1e5abfdc0f41890b67cc2ae6c03a3119d226e8c50527c8826e4b309cf3c2",
+                          "fuse.py":  "05f72004c68a1e3d6f11d6f4c731959a218f67b64664dfe4763748661aadee96",
+                          "evaluate.py":  "0f3e17e66c306ac1aec75a3d55104918244495077e45e2efacec67aef8e2341a",
+                          "camera_403028/geometry.json":  "c91c5fe2eb3d1f5818b87375da9aa4b0fe13233f01f3938d857c4193f9c48d41"
+                      }
+}

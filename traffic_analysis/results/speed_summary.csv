@@ -1,0 +1,4 @@
+﻿lane,crossings,estimated,min_mph,min_kmh,p10_mph,p10_kmh,median_mph,median_kmh,p90_mph,p90_kmh,max_mph,max_kmh,fixed_gate_comparisons,median_timing_method_difference_mph,median_timing_method_difference_kmh,p90_timing_method_difference_mph,p90_timing_method_difference_kmh,p90_anchor5px_span_sensitivity_pct
+L3,174,53,51.38,82.69,57.05,91.82,61.93,99.67,70.0,112.66,82.22,132.32,46,0.38,0.61,1.45,2.34,11.18
+L4,223,86,57.78,92.98,62.83,101.12,67.37,108.42,74.07,119.21,84.05,135.26,73,0.65,1.04,1.76,2.83,11.84
+L3+L4,397,139,51.38,82.69,58.96,94.88,66.09,106.36,72.91,117.33,84.05,135.26,119,0.58,0.93,1.68,2.71,11.47

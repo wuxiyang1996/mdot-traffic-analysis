@@ -1,0 +1,40 @@
+﻿clip_id,event_id,frame_zero_based,t_sec,x,y,lane,vehicle_class,strict_gate,visual_x_tolerance_px,notes
+001,M01,29,0.966,280,300,L3,car,1,6,
+001,M02,71,2.366,342,300,L4,truck,1,6,White highway tractor; trailer not required for this label.
+001,M03,118,3.933,402,300,L5,car,1,6,
+001,M04,178,5.933,413,300,L5,car,1,8,Bright front lamps near median-side end of line.
+001,M05,250,8.333,345,300,L4,truck,1,8,Long white enclosed trailer; glare obscures bumper.
+001,M06,302,10.066,222,300,L2,car,1,8,Strong headlight flare; passenger body clearer downstream.
+001,M07,359,11.966,345,300,L4,car,1,6,
+001,M08,428,14.266,288,300,L3,car,1,6,
+001,M09,463,15.433,288,300,L3,truck,1,6,Blue-sided long trailer.
+001,M10,525,17.5,410,300,L5,car,1,8,Dark body and bright front lamps.
+001,M11,632,21.067,401,300,L5,car,1,7,
+001,M12,740,24.667,287,300,L3,car,1,6,
+001,M13,764,25.467,218,300,L2,car,1,6,
+001,M14,784,26.133,334,300,L4,truck,1,6,Tractor and long white trailer.
+001,M15,1005,33.5,343,300,L4,car,1,6,
+001,M16,1054,35.133,285,300,L3,car,1,9,Strong flare; compact roof contour visible after crossing.
+001,M17,1192,39.733,342,300,L4,car,1,6,White vehicle adjacent to separate dark L5 vehicle.
+001,M18,1192,39.733,409,300,L5,car,1,7,Dark vehicle adjacent to separate white L4 vehicle.
+001,M19,1203,40.1,224,300,L2,car,1,6,
+001,M20,1236,41.2,407,300,L5,car,1,7,
+001,M21,1284,42.8,345,300,L4,car,1,6,
+001,M22,1316,43.867,292,300,L3,car,1,6,Red/dark vehicle beside L5 vehicle.
+001,M23,1319,43.967,416,300,L5,car,1,8,Physical L5; estimate inside gate. Endpoint sensitivity: alternative bumper reading could cross x=420.
+001,M24,1367,45.567,152,300,L1,truck,1,6,Double-trailer combination in auxiliary lane counted once at its cab.
+001,M25,1391,46.367,340,300,L4,car,1,6,
+001,M26,1447,48.233,186,300,L1,car,1,6,Vehicle straddles double-solid separator. Center estimate assigns L1; L2 also plausible.
+001,M27,1453,48.433,426,300,L5,car,0,8,Physical L5; center estimate beyond x=420. Retained outside strict count; endpoint-sensitive.
+001,M28,1487,49.567,156,300,L1,car,1,5,Auxiliary lane.
+001,M29,1514,50.467,400,300,L5,car,1,6,
+001,M30,1537,51.233,155,300,L1,car,1,6,Auxiliary lane.
+001,M31,1568,52.267,344,300,L4,car,1,6,
+001,M32,1580,52.667,282,300,L3,truck,1,6,Tractor and enclosed trailer.
+001,M33,1634,54.467,336,300,L4,uncertain,1,8,Nearer member of pair; tall light-colored vehicle with bright lamps. Passenger van versus commercial vehicle unclear.
+001,M34,1643,54.767,411,300,L5,car,1,8,"Second, lighter passenger vehicle in adjacent median-side lane."
+001,M35,1661,55.367,339,300,L4,car,1,6,
+001,M36,1682,56.067,224,300,L2,car,1,6,Image-left member of white pair.
+001,M37,1685,56.167,281,300,L3,car,1,6,Image-right member of white pair.
+001,M38,1723,57.433,160,300,L1,car,1,6,Auxiliary lane.
+001,M39,1759,58.633,398,300,L5,car,1,7,

@@ -1,0 +1,24 @@
+MDOT CHART pilot camera, first recording session
+
+Camera 403028 is on I-95 in Maryland, south of the I-195 interchange. The official name is I-95 S OF I-195 (403028). Directory coordinates are 39.235092, -76.7109. The camera ID is 9d010b5800f700d700437a45351f0214.
+
+Official player
+https://chart.maryland.gov/Video/GetVideo/9d010b5800f700d700437a45351f0214
+
+Official camera directory
+https://chart.maryland.gov/TrafficCameras/GetTrafficCameras
+
+The three files come from one continuous session on December 3, 2026, Eastern Standard Time (UTC-05:00). The times below record local receipt of the first live segment in each file. Camera exposure times were unavailable. Each MP4 contains the original H.264 stream at 640 x 480 with its original frame timing.
+
+File                                  Duration   Frames   Average fps   First segment received (EST)
+I-95_S-of-I-195_2026-12-03_01.mp4     60.00 s     1800         30.00   22:51:17
+I-95_S-of-I-195_2026-12-03_02.mp4     60.00 s     1800         30.00   22:52:15
+I-95_S-of-I-195_2026-12-03_03.mp4     60.00 s     1800         30.00   22:53:16
+
+The road is lit at night. Lane markings and vehicle outlines are visible on the near side, which supports counts and classification in one direction. Glare from oncoming headlights makes small distant vehicles harder to distinguish.
+
+Use observed seconds for the denominator when computing flow. Multiply a lane's vehicle count by 3,600 and divide by observed seconds to obtain the hourly equivalent of this short sample.
+
+Speed estimation requires a separate calibration of the camera view against a known road distance. These source clips have no ground-truth speed measurements.
+
+All three files were fully decoded. Frame timestamps increased in order and the source stream segment numbers were consecutive.

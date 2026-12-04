@@ -1,0 +1,31 @@
+MDOT CHART freeway video archive
+
+The archive contains 100 MP4 clips from 13 cameras, totaling 72 minutes 9 seconds and 173.21 MB (decimal). Recordings were collected on the night of December 3, 2026, Eastern Standard Time (UTC-05:00). Cameras were recorded concurrently. Total footage is the sum of the clip durations.
+
+Coverage
+
+The pilot camera is I-95 S OF I-195 (403028), south of the interchange. It accounts for 27 clips totaling 21 minutes. One continuous session produced three clips of about 60 seconds each. A later continuous session produced 24 clips of about 45 seconds each. There is a gap between sessions.
+
+I-95 accounts for 52 clips including the pilot, I-495 for 24, and I-695 for 24. The comparison cameras illustrate differences in lighting, viewing angle, and visibility of vehicle bodies. At capture time the official directory listed 152 cameras with one of these three interstates as its primary route. Of those, 128 were marked ONLINE and OK. The public page offered live feeds without a downloadable historical archive.
+
+Using the index
+
+Each row in video_index.csv represents one clip. relative_file is a path relative to the MDOT_CHART directory. Filter role by pilot or comparison, or select camera_id and sort by received_et.
+
+received_et is the local receipt time of the first live segment, which includes network and stream-buffer delay. duration_s gives measured video duration, frames gives the decoded frame count, and fps gives average frames per second over that duration. The coordinates and official_url come from the MDOT directory. sha256 is the checksum of the archived file.
+
+For initial counts, use the near-side lanes of the pilot camera. At I-695 AT LIBERTY RD, clips 1, 3, 4, and 6 also show clear passenger vehicles and trucks. Distant oncoming headlights create glare. Speed estimation requires calibration and a known road distance at each camera.
+
+Some cameras observe overlapping traffic, particularly on the two sides of the Woodrow Wilson Bridge. To estimate hourly flow at one cross section, divide the vehicle count in one camera lane by that lane's observed time in hours.
+
+Video encoding and gaps
+
+All 100 clips were remuxed from the original H.264 stream into MP4, preserving source resolution, compression and frame timing. Each clip was fully decoded for verification. Individual clips run about 30 to 60 seconds.
+
+The following numbers are local clip sequence numbers in each camera's filenames. At the Fort McHenry south entrance about 26 seconds were skipped between clips 03 and 04. On I-495 east of I-270 about 6 seconds were skipped between 04 and 05. North of the American Legion Bridge about 4.3 seconds were skipped between 06 and 07. At I-695 Greenspring about 10 seconds were skipped between 04 and 05. The affected segments fall between archived clips. Use measured clip duration for observation time.
+
+Official camera page
+https://chart.maryland.gov/TrafficCameras/GetTrafficCameras
+
+Official camera directory
+https://chartexp1.sha.maryland.gov/CHARTExportClientService/getCameraMapDataJSON.do

@@ -1,0 +1,136 @@
+{
+  "camera_id": "9d010b5800f700d700437a45351f0214",
+  "camera_name": "403028",
+  "official_url": "https://chart.maryland.gov/Video/GetVideo/9d010b5800f700d700437a45351f0214",
+  "input_mode": "live_hls",
+  "method": "YOLO11s detector-track baseline at 10 Hz, fixed y=300 near carriageway",
+  "requested_live_seconds": 25.0,
+  "speed_requested": true,
+  "timestamp_basis": "HLS receipt times are local host clock in UTC, not camera exposure times. PTS are source relative after remux.",
+  "flow_definition": "observed crossing count * 3600 / decoded observation duration seconds",
+  "lanes": [
+    {
+      "lane": "L1",
+      "vehicles": 0,
+      "car": 0,
+      "truck": 0,
+      "bus": 0,
+      "motorcycle": 0,
+      "uncertain": 0,
+      "flow_veh_h_lane": 0.0,
+      "speed": {
+        "estimated": 0,
+        "unavailable": 0,
+        "median_provisional_kmh": null,
+        "eligibility_reasons": {},
+        "median_provisional_mph": null
+      }
+    },
+    {
+      "lane": "L2",
+      "vehicles": 0,
+      "car": 0,
+      "truck": 0,
+      "bus": 0,
+      "motorcycle": 0,
+      "uncertain": 0,
+      "flow_veh_h_lane": 0.0,
+      "speed": {
+        "estimated": 0,
+        "unavailable": 0,
+        "median_provisional_kmh": null,
+        "eligibility_reasons": {},
+        "median_provisional_mph": null
+      }
+    },
+    {
+      "lane": "L3",
+      "vehicles": 0,
+      "car": 0,
+      "truck": 0,
+      "bus": 0,
+      "motorcycle": 0,
+      "uncertain": 0,
+      "flow_veh_h_lane": 0.0,
+      "speed": {
+        "estimated": 0,
+        "unavailable": 0,
+        "median_provisional_kmh": null,
+        "eligibility_reasons": {},
+        "median_provisional_mph": null
+      }
+    },
+    {
+      "lane": "L4",
+      "vehicles": 2,
+      "car": 2,
+      "truck": 0,
+      "bus": 0,
+      "motorcycle": 0,
+      "uncertain": 0,
+      "flow_veh_h_lane": 288.0,
+      "speed": {
+        "estimated": 1,
+        "unavailable": 1,
+        "median_provisional_kmh": 115.28,
+        "eligibility_reasons": {
+          "estimated": 1,
+          "low_detection_confidence": 1
+        },
+        "median_provisional_mph": 71.63
+      }
+    },
+    {
+      "lane": "L5",
+      "vehicles": 0,
+      "car": 0,
+      "truck": 0,
+      "bus": 0,
+      "motorcycle": 0,
+      "uncertain": 0,
+      "flow_veh_h_lane": 0.0,
+      "speed": {
+        "estimated": 0,
+        "unavailable": 0,
+        "median_provisional_kmh": null,
+        "eligibility_reasons": {},
+        "median_provisional_mph": null
+      }
+    }
+  ],
+  "hls_master": "https://strmr5.sha.maryland.gov/rtplive/9d010b5800f700d700437a45351f0214/playlist.m3u8",
+  "official_location": "I-95 S OF I-195 (403028)",
+  "first_media_sequence": 6511,
+  "last_media_sequence": 6515,
+  "source_segments": 5,
+  "width": 640,
+  "height": 480,
+  "frames": 750,
+  "duration_s": 25.000333,
+  "sha256": "b3d48b4766470c733b0ff7b3165e51b233e0aad61e39200f0a77b33197596655",
+  "camera_pose": {
+    "matched_inliers": 175,
+    "support_span_x": 604.0,
+    "support_span_y": 293.0,
+    "max_control_shift_px": 0.111,
+    "pose_status": "ok"
+  },
+  "speed_method": "Provisional miles per hour (mph) from road-marking scale and robust PTS slope on eligible L3/L4 detector tracks; no radar validation.",
+  "status": "ok",
+  "sampled_frames": 250,
+  "detector_weights_sha256": "85a76fe86dd8afe384648546b56a7a78580c7cb7b404fc595f97969322d502d5",
+  "observation_vehicles": 2,
+  "host_timing_utc": {
+    "started_utc": "2026-12-04T04:30:14.879+00:00",
+    "first_segment_received_utc": "2026-12-04T04:30:15.698+00:00",
+    "last_segment_received_utc": "2026-12-04T04:30:35.759+00:00",
+    "completed_utc": "2026-12-04T04:30:54.148+00:00"
+  },
+  "media_timing": {
+    "playlist_duration_s": 25.0,
+    "first_decoded_pts_s": 0.0,
+    "last_decoded_pts_s": 24.967,
+    "observed_duration_s": 25.000333
+  },
+  "speed_unit": "mph"
+}

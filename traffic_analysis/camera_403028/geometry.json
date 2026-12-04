@@ -1,0 +1,43 @@
+{
+  "camera_id": "9d010b5800f700d700437a45351f0214",
+  "camera_name": "403028",
+  "width": 640,
+  "height": 480,
+  "gate_y": 300,
+  "gate_edges_x": [
+    125,
+    190,
+    250,
+    308,
+    365,
+    420
+  ],
+  "lanes": [
+    "L1",
+    "L2",
+    "L3",
+    "L4",
+    "L5"
+  ],
+  "lane_definitions": {
+    "L1": "shoulder-side auxiliary lane, outside the double white stripe",
+    "L2": "outermost mainline lane",
+    "L3": "mainline lane immediately to image-left of calibrated divider",
+    "L4": "mainline lane immediately to image-right of calibrated divider",
+    "L5": "median-side mainline lane"
+  },
+  "direction": "Near carriageway approaching camera, moving down and right. Camera overlay reads I-95 NORTH (view direction). Geometric inference: this is southbound I-95.",
+  "pixel_origin": "top-left source frame; x right, y down",
+  "coordinate_convention": "Gate intervals [left,right), final right edge inclusive; do not extrapolate this 1D gate into ROI polygons.",
+  "crossing_direction": "increasing_y",
+  "vehicle_anchor": "bounding-box bottom center as a road-contact proxy",
+  "edge_quality": [
+    "outer painted edge",
+    "center of double solid stripe",
+    "interpolated across worn separator",
+    "visible primary dashed divider",
+    "interpolated across worn separator",
+    "near-median pavement edge"
+  ],
+  "scope": "Fixed camera pose in the three 2026-12-03 reference recordings. Check alignment on every new collection and invalidate after pan/tilt/zoom, resize or crop."
+}

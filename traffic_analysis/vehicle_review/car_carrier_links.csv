@@ -1,0 +1,12 @@
+﻿clip_id,original_event_id,crossing_time_s,original_vehicle_class,primary_record_for_carrier,visual_review,evidence
+002,362,22.612,uncertain,002/362,"Front crossed, retain one truck","Visual inspection places the front crossing at about 22.70–22.73 s, x ≈ 288–291, in physical lane L3."
+002,-55,23.1,uncertain,002/362,Merge into the same carrier unit,The upper part of the same cab passes through the algorithm's original count position.
+002,-56,23.533,uncertain,002/362,Merge into the same carrier unit,The vehicle on the rack moves with the carrier.
+002,-57,23.567,uncertain,002/362,Merge into the same carrier unit,The marker is on the same rack and its load.
+008,1516,0.7,car,008/1516,"Front crossed, reclassify as truck",The red tractor and its open car-carrier rack pass in sequence.
+008,-204,1.033,uncertain,008/1516,Merge into the same carrier unit,A vehicle on the same rack triggers the event.
+008,1536,1.2,car,008/1516,Merge into the same carrier unit,The car being carried holds its position relative to the rack.
+008,-206,1.5,uncertain,008/1516,Merge into the same carrier unit,The rear of the same red car carrier passes.
+012,2377,44.308,car,012/2377,"Front crossed, reclassify as truck","The red powered vehicle crosses in L3 at about 44.4 s in clip 012, towing the carrier platform."
+012,2371,44.8,car,012/2377,Merge into the same carrier unit,The vehicle on the platform moves with the red powered vehicle.
+013,2372,0.133,uncertain,012/2377,Merge into the same carrier unit,"The rear of the same platform passes at the start of the next continuous clip, 013."

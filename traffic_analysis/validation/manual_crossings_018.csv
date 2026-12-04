@@ -1,0 +1,22 @@
+﻿clip_id,event_id,frame_zero_based,t_sec,x,y,lane,vehicle_class,strict_gate,visual_x_tolerance_px,notes
+018,M01,13,0.434,403,300,L5,car,1,6,
+018,M02,92,3.067,344,300,L4,car,1,6,
+018,M03,128,4.267,403,300,L5,car,1,6,
+018,M04,142,4.734,159,300,L1,uncertain,1,8,Dark high-bodied vehicle on auxiliary lane. Front glare and dark roof prevent reliable passenger/utility distinction.
+018,M05,193,6.434,161,300,L1,car,1,5,Auxiliary lane.
+018,M06,195,6.501,402,300,L5,car,1,7,
+018,M07,218,7.267,291,300,L3,truck,1,6,"Tractor and long enclosed trailer, counted at cab."
+018,M08,252,8.401,411,300,L5,car,1,8,Dark median-side vehicle beside exposed side of trailer. Roof and trajectory distinguish it from following L4 vehicle.
+018,M09,254,8.467,343,300,L4,car,1,7,Dark vehicle alongside L5 vehicle after the trailer.
+018,M10,315,10.501,345,300,L4,car,1,6,Nearest in a group of three.
+018,M11,322,10.734,292,300,L3,car,1,7,White vehicle within group.
+018,M12,332,11.067,406,300,L5,car,1,7,Median-side member of group.
+018,M13,344,11.467,230,300,L2,car,1,6,
+018,M14,388,12.934,341,300,L4,car,1,6,
+018,M15,418,13.934,346,300,L4,car,1,6,
+018,M16,530,17.667,346,300,L4,car,1,6,
+018,M17,547,18.234,229,300,L2,car,1,6,
+018,M18,623,20.767,282,300,L3,car,1,6,
+018,M19,710,23.667,345,300,L4,car,1,6,
+018,M20,823,27.467,290,300,L3,car,1,6,
+018,M21,878,29.301,347,300,L4,car,1,6,

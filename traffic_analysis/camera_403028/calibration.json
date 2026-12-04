@@ -1,0 +1,167 @@
+{
+  "camera_id": "9d010b5800f700d700437a45351f0214",
+  "camera_name": "403028",
+  "status": "provisional_site_imagery_scale",
+  "width": 640,
+  "height": 480,
+  "model": {
+    "type": "longitudinal_projective",
+    "formula": "s_m(y) = A_m + B_m_px / (y_px - h_px)",
+    "A_m": 77.81752334883058,
+    "B_m_px": -12213.043089111994,
+    "h_px": 89.54798829130472,
+    "position_units": "metres, arbitrary local origin"
+  },
+  "valid_y_px": [
+    246.5,
+    384.0
+  ],
+  "applicable_lanes": [
+    "L3",
+    "L4"
+  ],
+  "anchor": "bbox_bottom_center/contact-point proxy, same vehicle and same lane at both endpoints",
+  "speed_unit": "mph",
+  "speed_formula": "speed_mph = (3600 / 1609.344) * (s_m(y2) - s_m(y1)) / (PTS2_seconds - PTS1_seconds)",
+  "speed_formula_kmh": "speed_kmh = 3.6 * (s_m(y2) - s_m(y1)) / (PTS2_seconds - PTS1_seconds)",
+  "scope": "Relative along-lane distance near the central divider. Only the two immediately adjacent lanes were selected. No global ground-plane map.",
+  "calibration_source": {
+    "name": "State of Maryland / MD iMAP, DoIT six-inch orthophotography",
+    "service": "https://mdgeodata.md.gov/imagery/rest/services/SixInch/SixInchImagery/ImageServer",
+    "export_url": "https://mdgeodata.md.gov/imagery/rest/services/SixInch/SixInchImagery/ImageServer/exportImage?bbox=-8539578.32629373%2C4755242.6484768465%2C-8539258.32629373%2C4755562.6484768465&bboxSR=3857&imageSR=3857&size=1280%2C1280&format=jpg&f=image",
+    "export_size_px": [
+      1280,
+      1280
+    ],
+    "export_ground_approx_m_per_pixel": 0.194,
+    "coordinate_reference": "Web Mercator EPSG:3857; 0.25 projected metres per raster pixel. Pixel centers inverted to geographic WGS84; distances measured using ellipsoidal local tangent metric.",
+    "vintage": "2025 program year inferred from MD iMAP county polygon query returning Baltimore County and the imagery service coverage metadata; acquisition day unverified.",
+    "source_tile_name": "35864702",
+    "source_server_raster_object_id": 776,
+    "county_query": "https://mdgeodata.md.gov/imap/rest/services/Boundaries/MD_PhysicalBoundaries/MapServer/0/query?geometry=-76.7109%2C39.235092&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&where=1%3D1&returnGeometry=false&outFields=COUNTY&f=json",
+    "aerial_references": [
+      {
+        "dash": 1,
+        "ortho_px": [
+          1009.708,
+          328.839
+        ],
+        "lat": 39.235632391,
+        "lon": -76.710068592
+      },
+      {
+        "dash": 2,
+        "ortho_px": [
+          967.198,
+          376.942
+        ],
+        "lat": 39.235548715,
+        "lon": -76.710164059
+      },
+      {
+        "dash": 3,
+        "ortho_px": [
+          924.99,
+          424.647
+        ],
+        "lat": 39.235465735,
+        "lon": -76.710258851
+      },
+      {
+        "dash": 4,
+        "ortho_px": [
+          884.98,
+          472.756
+        ],
+        "lat": 39.235382049,
+        "lon": -76.710348703
+      },
+      {
+        "dash": 5,
+        "ortho_px": [
+          843.27,
+          521.461
+        ],
+        "lat": 39.235297327,
+        "lon": -76.710442376
+      },
+      {
+        "dash": 6,
+        "ortho_px": [
+          802.462,
+          568.969
+        ],
+        "lat": 39.235214688,
+        "lon": -76.710534023
+      },
+      {
+        "dash": 7,
+        "ortho_px": [
+          765.658,
+          614.485
+        ],
+        "lat": 39.235135513,
+        "lon": -76.710616675
+      }
+    ],
+    "repeat_intervals_m": [
+      12.4192,
+      12.3227,
+      12.1038,
+      12.4048,
+      12.1154,
+      11.322
+    ],
+    "mean_repeat_m": 12.11466177310284
+  },
+  "video_controls": [
+    {
+      "x_px": 234.0,
+      "y_px": 246.5,
+      "local_s_m": 0.0
+    },
+    {
+      "x_px": 273.0,
+      "y_px": 275.4,
+      "local_s_m": 12.11466177310284
+    },
+    {
+      "x_px": 332.0,
+      "y_px": 317.5,
+      "local_s_m": 24.22932354620568
+    },
+    {
+      "x_px": 426.0,
+      "y_px": 384.0,
+      "local_s_m": 36.34398531930852
+    }
+  ],
+  "validation": {
+    "fit_residuals_m": [
+      0.0037,
+      -0.0109,
+      0.0109,
+      -0.0037
+    ],
+    "leave_one_marker_out_prediction_error_m": [
+      0.0727,
+      -0.0243,
+      0.0243,
+      -0.0727
+    ],
+    "description": "Three video markers fitted and the fourth predicted in each leave-one-out fold. These are marker-model consistency errors, not independently measured vehicle speed errors. No radar, surveyed checkpoints or independently timed passage data.",
+    "reference_span_y_px": [
+      250,
+      365
+    ],
+    "reference_span_m": 31.77829663495887,
+    "camera_roll_sensitivity": "For hypothetical +/-3 degree horizon tilt, refitting on the same controls changes the illustrative y=250..365 span on L3/L4 by at most 1.0% (an assumption check, not a confidence interval).",
+    "bbox_endpoint_sensitivity": "A 5-pixel independent endpoint shift can alter the y=250..365 span by about 3.18 m (linearized worst case)."
+  },
+  "limits": [
+    "Matching uses lane-divider identity and local repeat spacing, not an absolute geodetic match of individual painted dashes between camera and aerial.",
+    "Single longitudinal reference, planar alignment, negligible roll and locally straight, parallel lanes assumed. Transfers near the center divider only; no per-lane survey.",
+    "Out-of-band rows and other lanes have no published speed scale. Reject lane changes, occlusion, truncated bounding boxes, unreliably short tracks, camera motion and tracking swaps.",
+    "Road slope, paint aging and bounding-box position can bias individual speeds. Externally validate before operational use."
+  ]
+}

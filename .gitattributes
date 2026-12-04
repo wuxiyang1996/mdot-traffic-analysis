@@ -1,0 +1,10 @@
+* text=auto
+*.py text eol=lf
+*.mp4 binary
+*.jpg binary
+*.docx binary
+*.zip binary
+*.gz binary
+# Preserve the exact bytes covered by the historical validation checksums.
+traffic_analysis/validation/manual_crossings_018.csv -text whitespace=cr-at-eol
+traffic_analysis/camera_403028/geometry.json -text whitespace=cr-at-eol

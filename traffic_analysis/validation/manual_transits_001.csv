@@ -1,0 +1,4 @@
+﻿clip_id,event_id,gate_t_sec,lane,vehicle_class,entry_frame_zero_based,entry_t_sec,entry_x,entry_y,exit_frame_zero_based,exit_t_sec,exit_x,exit_y,frame_delta,transit_s,reading_tolerance_frames_per_endpoint
+001,M01,0.966,L3,car,14,0.466,227,260,36,1.2,314,330,22,0.734,2
+001,M07,11.966,L4,car,344,11.466,277,260,365,12.166,390,330,21,0.7,2
+001,M08,14.266,L3,car,412,13.733,235,260,437,14.566,328,330,25,0.833,2
