@@ -2,6 +2,8 @@
 
 This study uses MDOT CHART video to count vehicles by lane, distinguish passenger vehicles from trucks, and estimate speeds in miles per hour. The archive contains 100 nighttime clips from 13 cameras on I-95, I-495, and I-695. The detection pilot covers 27 clips and 21 minutes at camera 403028 on I-95 south of the I-195 interchange. [Study brief](traffic_data_extraction_brief.docx) · [Video index](MDOT_CHART/video_index.csv) · [Capture notes](MDOT_CHART/sample_notes.txt)
 
+Download the 100 source clips, five annotated examples, and SHA-256 checksums from the [public MDOT traffic video dataset on Hugging Face](https://huggingface.co/datasets/IntelligenceLab/mdot-traffic-videos).
+
 ## Pilot results
 
 The detector recorded 675 crossing events in five lanes. The original labels were 370 passenger vehicles, 149 trucks, one bus, and 155 uncertain events. A single vehicle can trigger several events. The lane-flow tables retain the original counts so that the effect of manual review can be traced. [Pilot report](traffic_analysis/pilot_detection_report.docx) · [Lane totals and hourly flow](traffic_analysis/results/lane_summary.csv)
