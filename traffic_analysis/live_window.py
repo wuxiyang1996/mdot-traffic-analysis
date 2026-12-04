@@ -1,7 +1,8 @@
 ﻿"""One bounded MDOT HLS window through the 403028 detector/tracker.
 
-Run in the environment documented in DETECTION.md. Camera-pose review suppresses
-counts. --input MP4 processes a local replay and explicitly identifies it as such.
+Run in the environment documented in DETECTION.md. A positional video runs the
+full local replay with fusion and provisional speed estimates. Camera-pose
+review suppresses measurements when the calibrated view cannot be verified.
 """
 import argparse
 from collections import Counter
@@ -20,7 +21,7 @@ from urllib.parse import urljoin
 import av
 import imageio_ffmpeg
 
-from check_pose import background, check_backgrounds
+from check_pose import background, check_backgrounds, unmeasured_pose
 from measure import CAMERA, ROOT, read_rows, write_rows
 from speed import to_mph
 
@@ -141,10 +142,11 @@ def analyze(args,receipt,folder):
     receipt.update(data)
     geom=json.loads((ROOT/"camera_403028"/"geometry.json").read_text(encoding="utf-8-sig"))
     if (data["width"],data["height"])!=(geom["width"],geom["height"]):
-        raise ValueError("Dimensions differ from calibrated camera")
-    index=ROOT.parent/"MDOT_CHART"/"video_index.csv"
-    ref=next(x for x in read_rows(index) if x["camera_id"]==CAMERA and x["clip_id"]=="001")
-    pose=check_backgrounds(background(index.parent/ref["relative_file"]),background(src))
+        pose=unmeasured_pose("dimensions_mismatch")
+    else:
+        index=ROOT.parent/"MDOT_CHART"/"video_index.csv"
+        ref=next(x for x in read_rows(index) if x["camera_id"]==CAMERA and x["clip_id"]=="001")
+        pose=check_backgrounds(background(index.parent/ref["relative_file"]),background(src))
     receipt["camera_pose"]=pose
     if pose["pose_status"]!="ok":
         receipt["status"]="camera_pose_review"
@@ -239,14 +241,29 @@ def set_reported_speed_unit(receipt):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("video",nargs="?",type=Path,metavar="VIDEO",
+                        help="Analyze a local 403028 video with fusion and speeds; default output is VIDEO_STEM.traffic.json beside the video")
     parser.add_argument("--seconds",type=float,default=25,help="Requested live duration; includes whole source segments.")
     parser.add_argument("--input",type=Path,help="Replay an existing 403028 MP4 instead of reading HLS")
     parser.add_argument("--with-speeds",action="store_true",help="Add provisional L3/L4 speed coverage to the receipt")
     parser.add_argument("--fused",action="store_true",help="Run the pilot's detector and roadway-motion fusion")
-    parser.add_argument("--output",type=Path,help="Default: results/live_fused.json in fused mode, otherwise results/live_window.json")
+    parser.add_argument("--output",type=Path,help="JSON destination; legacy --input and live modes default to results/live_fused.json with --fused, otherwise results/live_window.json")
     args=parser.parse_args()
+    if args.video is not None:
+        if args.input is not None:
+            parser.error("Specify either VIDEO or --input, not both.")
+        args.input=args.video
+        args.fused=True
+        args.with_speeds=True
+        if args.output is None:
+            args.output=args.video.with_suffix(".traffic.json")
     if args.output is None:
         args.output=ROOT/"results"/("live_fused.json" if args.fused else "live_window.json")
+    if args.input is not None:
+        if args.input.resolve()==args.output.resolve() or (
+            args.output.exists() and args.input.exists() and args.input.samefile(args.output)
+        ):
+            parser.error("The JSON output must be a different file from the input video.")
     if not 10<=args.seconds<=300:
         parser.error("Choose a bounded 10–300 s window")
     receipt=dict(camera_id=CAMERA,camera_name="403028",official_url=OFFICIAL,

@@ -26,6 +26,24 @@ Speed estimates use video timestamps and a local lane-marking interval measured 
 
 Clip 001 was the development clip. Manual and automated counts both totaled 38, with 34 matched vehicles, four misses and four unmatched detections. Clip 018 was withheld until the method was locked. Of 21 manual events, 20 matched, one was missed and there were no unmatched detections. All 20 matched events agreed on lane. Of the 19 with a definite manual class, 17 agreed on class. [Manual review protocol](validation/manual_review_notes.md) · [Clip 018 event matches](validation/matches_018.csv)
 
+## Process one video
+
+With the [detector environment and weights](DETECTION.md#reproduce-inference) available, pass a local MP4 from the fixed view of camera 403028 to the pipeline. From the repository root:
+
+```powershell
+python traffic_analysis/live_window.py "MDOT_CHART/expanded_samples/I-95_pilot/403028_I-95_2026-12-03_B15.mp4"
+```
+
+This runs detection, tracking, motion fusion and speed estimation on the file. It writes `403028_I-95_2026-12-03_B15.traffic.json` beside the video. Use `--output <path>` to choose another destination. The archive index and pilot reference clip from this repository are used to check the camera view.
+
+- **Counts and flow.** `observation_vehicles` is the total number of automated crossings. Each entry in `lanes` gives the lane count and `flow_veh_h_lane`, calculated from that lane's count and the decoded video duration.
+- **Vehicle type.** Each crossing in `events` has a `vehicle_class`. Each lane reports passenger cars, trucks, buses, motorcycles and uncertain events separately.
+- **Speed.** Qualifying L3 and L4 events have a `provisional_mph` value. A null value and its `speed_status` explain when an estimate is unavailable. Each lane also reports its number of estimates and median speed in mph.
+
+In the [single-video result for clip 018](results/replay_018.json), 45.034 seconds produced 20 crossing events: 17 passenger vehicles, two trucks and one uncertain. L4 had eight crossings (639.51 vehicles per hour per lane). Seven of the 12 L3/L4 crossings qualified for speed estimates. The L4 passenger vehicle at 10.501 seconds was estimated at 69.87 mph. Manual review counted 21 vehicles in this clip. [Validation matches](validation/matches_018.csv)
+
+Check `status` before using any counts. A different camera view needs its own lane boundaries and counting line. Speed estimates also require a road-distance calibration for that view. When the view cannot be matched to the pilot geometry, the file result leaves lane metrics empty. The workflow has been tested on short nighttime freeway clips.
+
 ## Reproduce the analysis
 
 Use Python in the environment described in the [detector setup](DETECTION.md). From the repository root, run the following commands. The full run replaces the generated outputs under `traffic_analysis`.

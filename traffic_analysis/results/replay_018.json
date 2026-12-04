@@ -1,0 +1,416 @@
+{
+  "camera_id": "9d010b5800f700d700437a45351f0214",
+  "camera_name": "403028",
+  "official_url": "https://chart.maryland.gov/Video/GetVideo/9d010b5800f700d700437a45351f0214",
+  "input_mode": "file_replay",
+  "method": "YOLO11s detector tracks, native-PTS roadway motion, partial-track appearance and cross-source deduplication; fixed near-carriageway gate y=300",
+  "requested_live_seconds": null,
+  "speed_requested": true,
+  "timestamp_basis": "HLS receipt times are local host clock in UTC, not camera exposure times. PTS are source relative after remux.",
+  "flow_definition": "observed crossing count * 3600 / decoded observation duration seconds",
+  "lanes": [
+    {
+      "lane": "L1",
+      "vehicles": 2,
+      "car": 1,
+      "truck": 1,
+      "bus": 0,
+      "motorcycle": 0,
+      "uncertain": 0,
+      "flow_veh_h_lane": 159.88,
+      "speed": {
+        "estimated": 0,
+        "unavailable": 2,
+        "median_provisional_kmh": null,
+        "eligibility_reasons": {
+          "outside_calibrated_lanes": 2
+        },
+        "median_provisional_mph": null
+      }
+    },
+    {
+      "lane": "L2",
+      "vehicles": 2,
+      "car": 2,
+      "truck": 0,
+      "bus": 0,
+      "motorcycle": 0,
+      "uncertain": 0,
+      "flow_veh_h_lane": 159.88,
+      "speed": {
+        "estimated": 0,
+        "unavailable": 2,
+        "median_provisional_kmh": null,
+        "eligibility_reasons": {
+          "outside_calibrated_lanes": 2
+        },
+        "median_provisional_mph": null
+      }
+    },
+    {
+      "lane": "L3",
+      "vehicles": 4,
+      "car": 2,
+      "truck": 1,
+      "bus": 0,
+      "motorcycle": 0,
+      "uncertain": 1,
+      "flow_veh_h_lane": 319.76,
+      "speed": {
+        "estimated": 1,
+        "unavailable": 3,
+        "median_provisional_kmh": 110.68,
+        "eligibility_reasons": {
+          "insufficient_gate_span|possible_lane_change": 1,
+          "insufficient_gate_span": 1,
+          "estimated": 1,
+          "no_detector_trajectory": 1
+        },
+        "median_provisional_mph": 68.77
+      }
+    },
+    {
+      "lane": "L4",
+      "vehicles": 8,
+      "car": 8,
+      "truck": 0,
+      "bus": 0,
+      "motorcycle": 0,
+      "uncertain": 0,
+      "flow_veh_h_lane": 639.51,
+      "speed": {
+        "estimated": 6,
+        "unavailable": 2,
+        "median_provisional_kmh": 115.69,
+        "eligibility_reasons": {
+          "estimated": 6,
+          "no_detector_trajectory": 1,
+          "possible_track_switch": 1
+        },
+        "median_provisional_mph": 71.89
+      }
+    },
+    {
+      "lane": "L5",
+      "vehicles": 4,
+      "car": 4,
+      "truck": 0,
+      "bus": 0,
+      "motorcycle": 0,
+      "uncertain": 0,
+      "flow_veh_h_lane": 319.76,
+      "speed": {
+        "estimated": 0,
+        "unavailable": 4,
+        "median_provisional_kmh": null,
+        "eligibility_reasons": {
+          "outside_calibrated_lanes": 3,
+          "no_detector_trajectory": 1
+        },
+        "median_provisional_mph": null
+      }
+    }
+  ],
+  "source_filename": "403028_I-95_2026-12-03_B15.mp4",
+  "width": 640,
+  "height": 480,
+  "frames": 1350,
+  "duration_s": 45.034333,
+  "sha256": "de686d334d30bd272489fdc3de79a8b21dc56866e5f73226b0713a501b330d18",
+  "camera_pose": {
+    "matched_inliers": 204,
+    "support_span_x": 604.0,
+    "support_span_y": 293.0,
+    "max_control_shift_px": 0.064,
+    "pose_status": "ok"
+  },
+  "fusion": {
+    "baseline_crossings": 17,
+    "motion_candidates": 19,
+    "supporting_partial_tracks": 2,
+    "final_evidence_counts": {
+      "track+motion": 15,
+      "track": 2,
+      "motion+partial_track": 2,
+      "motion": 1
+    },
+    "boundary_note": "This independent window has no adjacent source clips. Crossings at its first and last frames may lack enough temporal context."
+  },
+  "speed_method": "Provisional miles per hour (mph) from road-marking scale and robust PTS slope on eligible L3/L4 detector tracks; no radar validation.",
+  "events": [
+    {
+      "session": "B",
+      "clip_id": "window",
+      "track_id": 1,
+      "t_s": 0.434,
+      "x_px": 389.0,
+      "lane": "L5",
+      "vehicle_class": "car",
+      "evidence": "track+motion",
+      "provisional_kmh": null,
+      "speed_status": "outside_calibrated_lanes",
+      "provisional_mph": null
+    },
+    {
+      "session": "B",
+      "clip_id": "window",
+      "track_id": 11,
+      "t_s": 3.006,
+      "x_px": 326.5,
+      "lane": "L4",
+      "vehicle_class": "car",
+      "evidence": "track",
+      "provisional_kmh": 104.77,
+      "speed_status": "estimated",
+      "provisional_mph": 65.1
+    },
+    {
+      "session": "B",
+      "clip_id": "window",
+      "track_id": 15,
+      "t_s": 4.199,
+      "x_px": 381.0,
+      "lane": "L5",
+      "vehicle_class": "car",
+      "evidence": "track",
+      "provisional_kmh": null,
+      "speed_status": "outside_calibrated_lanes",
+      "provisional_mph": null
+    },
+    {
+      "session": "B",
+      "clip_id": "window",
+      "track_id": 19,
+      "t_s": 4.8,
+      "x_px": 159.0,
+      "lane": "L1",
+      "vehicle_class": "car",
+      "evidence": "track+motion",
+      "provisional_kmh": null,
+      "speed_status": "outside_calibrated_lanes",
+      "provisional_mph": null
+    },
+    {
+      "session": "B",
+      "clip_id": "window",
+      "track_id": 24,
+      "t_s": 6.4,
+      "x_px": 159.0,
+      "lane": "L1",
+      "vehicle_class": "truck",
+      "evidence": "track+motion",
+      "provisional_kmh": null,
+      "speed_status": "outside_calibrated_lanes",
+      "provisional_mph": null
+    },
+    {
+      "session": "B",
+      "clip_id": "window",
+      "track_id": 31,
+      "t_s": 7.334,
+      "x_px": 292.0,
+      "lane": "L3",
+      "vehicle_class": "truck",
+      "evidence": "track+motion",
+      "provisional_kmh": null,
+      "speed_status": "insufficient_gate_span|possible_lane_change",
+      "provisional_mph": null
+    },
+    {
+      "session": "B",
+      "clip_id": "window",
+      "track_id": -6,
+      "t_s": 8.401,
+      "x_px": 406.0,
+      "lane": "L5",
+      "vehicle_class": "car",
+      "evidence": "motion+partial_track",
+      "provisional_kmh": null,
+      "speed_status": "no_detector_trajectory",
+      "provisional_mph": null
+    },
+    {
+      "session": "B",
+      "clip_id": "window",
+      "track_id": -7,
+      "t_s": 8.467,
+      "x_px": 335.0,
+      "lane": "L4",
+      "vehicle_class": "car",
+      "evidence": "motion+partial_track",
+      "provisional_kmh": null,
+      "speed_status": "no_detector_trajectory",
+      "provisional_mph": null
+    },
+    {
+      "session": "B",
+      "clip_id": "window",
+      "track_id": 53,
+      "t_s": 10.501,
+      "x_px": 336.0,
+      "lane": "L4",
+      "vehicle_class": "car",
+      "evidence": "track+motion",
+      "provisional_kmh": 112.45,
+      "speed_status": "estimated",
+      "provisional_mph": 69.87
+    },
+    {
+      "session": "B",
+      "clip_id": "window",
+      "track_id": 56,
+      "t_s": 10.734,
+      "x_px": 279.0,
+      "lane": "L3",
+      "vehicle_class": "car",
+      "evidence": "track+motion",
+      "provisional_kmh": null,
+      "speed_status": "insufficient_gate_span",
+      "provisional_mph": null
+    },
+    {
+      "session": "B",
+      "clip_id": "window",
+      "track_id": 54,
+      "t_s": 11.034,
+      "x_px": 396.0,
+      "lane": "L5",
+      "vehicle_class": "car",
+      "evidence": "track+motion",
+      "provisional_kmh": null,
+      "speed_status": "outside_calibrated_lanes",
+      "provisional_mph": null
+    },
+    {
+      "session": "B",
+      "clip_id": "window",
+      "track_id": 60,
+      "t_s": 11.434,
+      "x_px": 222.0,
+      "lane": "L2",
+      "vehicle_class": "car",
+      "evidence": "track+motion",
+      "provisional_kmh": null,
+      "speed_status": "outside_calibrated_lanes",
+      "provisional_mph": null
+    },
+    {
+      "session": "B",
+      "clip_id": "window",
+      "track_id": 68,
+      "t_s": 12.901,
+      "x_px": 331.0,
+      "lane": "L4",
+      "vehicle_class": "car",
+      "evidence": "track+motion",
+      "provisional_kmh": 121.33,
+      "speed_status": "estimated",
+      "provisional_mph": 75.39
+    },
+    {
+      "session": "B",
+      "clip_id": "window",
+      "track_id": 79,
+      "t_s": 13.934,
+      "x_px": 352.0,
+      "lane": "L4",
+      "vehicle_class": "car",
+      "evidence": "track+motion",
+      "provisional_kmh": 118.92,
+      "speed_status": "estimated",
+      "provisional_mph": 73.89
+    },
+    {
+      "session": "B",
+      "clip_id": "window",
+      "track_id": 97,
+      "t_s": 17.667,
+      "x_px": 334.0,
+      "lane": "L4",
+      "vehicle_class": "car",
+      "evidence": "track+motion",
+      "provisional_kmh": 119.12,
+      "speed_status": "estimated",
+      "provisional_mph": 74.02
+    },
+    {
+      "session": "B",
+      "clip_id": "window",
+      "track_id": 95,
+      "t_s": 18.267,
+      "x_px": 225.0,
+      "lane": "L2",
+      "vehicle_class": "car",
+      "evidence": "track+motion",
+      "provisional_kmh": null,
+      "speed_status": "outside_calibrated_lanes",
+      "provisional_mph": null
+    },
+    {
+      "session": "B",
+      "clip_id": "window",
+      "track_id": 113,
+      "t_s": 20.834,
+      "x_px": 272.0,
+      "lane": "L3",
+      "vehicle_class": "car",
+      "evidence": "track+motion",
+      "provisional_kmh": 110.68,
+      "speed_status": "estimated",
+      "provisional_mph": 68.77
+    },
+    {
+      "session": "B",
+      "clip_id": "window",
+      "track_id": 125,
+      "t_s": 23.667,
+      "x_px": 335.0,
+      "lane": "L4",
+      "vehicle_class": "car",
+      "evidence": "track+motion",
+      "provisional_kmh": 111.4,
+      "speed_status": "estimated",
+      "provisional_mph": 69.22
+    },
+    {
+      "session": "B",
+      "clip_id": "window",
+      "track_id": -18,
+      "t_s": 27.434,
+      "x_px": 284.0,
+      "lane": "L3",
+      "vehicle_class": "uncertain",
+      "evidence": "motion",
+      "provisional_kmh": null,
+      "speed_status": "no_detector_trajectory",
+      "provisional_mph": null
+    },
+    {
+      "session": "B",
+      "clip_id": "window",
+      "track_id": 152,
+      "t_s": 29.301,
+      "x_px": 335.0,
+      "lane": "L4",
+      "vehicle_class": "car",
+      "evidence": "track+motion",
+      "provisional_kmh": null,
+      "speed_status": "possible_track_switch",
+      "provisional_mph": null
+    }
+  ],
+  "status": "ok",
+  "sampled_frames": 451,
+  "detector_weights_sha256": "85a76fe86dd8afe384648546b56a7a78580c7cb7b404fc595f97969322d502d5",
+  "observation_vehicles": 20,
+  "host_timing_utc": {
+    "started_utc": "2026-12-04T12:42:39.440+00:00",
+    "completed_utc": "2026-12-04T12:43:03.287+00:00"
+  },
+  "media_timing": {
+    "first_decoded_pts_s": 0.0,
+    "last_decoded_pts_s": 45.001,
+    "observed_duration_s": 45.034333
+  },
+  "speed_unit": "mph"
+}

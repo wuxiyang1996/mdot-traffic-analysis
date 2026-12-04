@@ -16,4 +16,4 @@ The speed estimate passed the trajectory and calibration checks for 139 events i
 
 Clone or download the repository, then open the [offline review viewer](traffic_analysis/vehicle_review/review.html) in a browser. Select an event to replay the source clip around the crossing. The [car-carrier example](traffic_analysis/vehicle_review/01_car_carrier_clip_002.mp4) shows how the cab and its load triggered several records. The [vehicle type comparison](traffic_analysis/vehicle_review/vehicle_type_evidence.jpg) shows an occluded vehicle, a high-roof van, and a pickup.
 
-The [analysis guide](traffic_analysis/README.md) covers reproduction and includes links to event data, validation, and the dashboard exports.
+To obtain lane counts and flow rates, vehicle classes and provisional speeds in mph from a single pilot-camera MP4, follow the [single-video instructions](traffic_analysis/README.md#process-one-video). The [analysis guide](traffic_analysis/README.md) also covers batch reproduction, validation and dashboard exports.
