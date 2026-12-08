@@ -12,7 +12,10 @@ from pathlib import Path
 
 import numpy as np
 
-from measure import ROOT, read_rows, write_rows
+try:
+    from .measure import ROOT, read_rows, write_rows
+except ImportError:  # Preserve direct-script invocation.
+    from measure import ROOT, read_rows, write_rows
 
 
 KM_PER_MILE = 1.609344

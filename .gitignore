@@ -1,3 +1,12 @@
 __pycache__/
 *.py[cod]
 ~$*.docx
+.venv*/
+.models/
+.runtime/
+**/access.json
+traffic_analysis/qwen_pilot/frames/
+traffic_analysis/agentic_runs/**/evidence/
+traffic_analysis/traffic_review_data/**/images/
+traffic_analysis/traffic_review_data/**/detail_*/*.jpg
+traffic_analysis/traffic_review_runs/**/evidence/

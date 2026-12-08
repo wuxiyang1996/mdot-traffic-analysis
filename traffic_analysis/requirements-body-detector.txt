@@ -1,0 +1,11 @@
+# Isolated local experiment environment. See RECOVERY_EXPERIMENTS.md.
+# Torch/torchvision, numpy and headless OpenCV are reused read-only from the
+# existing Video_Skills runtime. Install ultralytics with --no-deps so its
+# generic opencv-python dependency does not replace the working headless module.
+ultralytics==8.3.200
+ultralytics-thop==2.0.18
+matplotlib==3.10.7
+pandas==2.3.3
+polars==1.35.2
+scipy==1.15.3
+av==16.1.0

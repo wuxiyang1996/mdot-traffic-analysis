@@ -4,6 +4,12 @@ This study uses MDOT CHART video to count vehicles by lane, distinguish passenge
 
 Download the 100 source clips, five annotated examples, and SHA-256 checksums from the [public MDOT traffic video dataset on Hugging Face](https://huggingface.co/datasets/IntelligenceLab/mdot-traffic-videos).
 
+## Live webcam processing
+
+The [multi-camera infrastructure](traffic_analysis/multicam/README.md) resolves public CHART HLS streams, captures and processes independent webcams, counts freeway crossings and intersection entries, estimates provisional freeway speeds, and reviews vehicle types with resident Gemma 4 12B BF16. It includes bounded queues, source-timestamp tracking, recovery checks, Slurm jobs, setup scripts, and per-minute throughput, latency and GPU-memory reporting. The [December 8 benchmark](traffic_analysis/multicam/BENCHMARK_20261208.md) covers five captured cameras and a successful four-camera live run; accuracy remains unevaluated.
+
+The new workflow publishes code, configuration and documentation. Experimental evidence and machine-readable results referenced under `traffic_review_data/`, `traffic_review_runs/`, `agentic_data/`, `agentic_runs/`, `qwen_pilot/` and `.runtime/` remain local; reproduction requires those inputs or a new capture. Model weights and virtual environments are prepared by the setup scripts.
+
 ## Pilot results
 
 The detector recorded 675 crossing events in five lanes. The original labels were 370 passenger vehicles, 149 trucks, one bus, and 155 uncertain events. A single vehicle can trigger several events. The lane-flow tables retain the original counts so that the effect of manual review can be traced. [Pilot report](traffic_analysis/pilot_detection_report.docx) · [Lane totals and hourly flow](traffic_analysis/results/lane_summary.csv)

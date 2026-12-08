@@ -26,8 +26,11 @@ FRAME = "frame_index,t_sec,pts,time_base_num,time_base_den".split(",")
 
 
 def sha256(path):
+    result = hashlib.sha256()
     with path.open("rb") as handle:
-        return hashlib.file_digest(handle, "sha256").hexdigest()
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            result.update(chunk)
+    return result.hexdigest()
 
 
 def parse_args():

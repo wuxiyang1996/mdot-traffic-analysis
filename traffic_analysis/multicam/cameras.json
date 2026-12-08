@@ -1,0 +1,177 @@
+{
+  "version": 1,
+  "cameras": [
+    {
+      "key": "i95_403028",
+      "id": "9d010b5800f700d700437a45351f0214",
+      "kind": "freeway",
+      "gate": {
+        "y": 300,
+        "x": [
+          125,
+          420
+        ],
+        "direction": 1
+      },
+      "width": 640,
+      "height": 480,
+      "scope": "Near carriageway only; bottom-center crosses y=300 toward increasing y",
+      "speed": {
+        "method": "projective_y",
+        "A": 77.81752334883058,
+        "B": -12213.043089111994,
+        "h": 89.54798829130472,
+        "valid_y": [
+          246.5,
+          384
+        ],
+        "gate_x_range": [
+          250,
+          365
+        ],
+        "source": "Existing aerial-imagery dash-repeat scale; same apparent camera view; provisional, no radar truth"
+      },
+      "live_enabled": true
+    },
+    {
+      "key": "i495_md97",
+      "id": "4e00dc82005e00bd0058fa36c4235c0a",
+      "kind": "freeway",
+      "width": 640,
+      "height": 480,
+      "gate": {
+        "y": 320,
+        "x": [
+          309,
+          528
+        ],
+        "direction": 1
+      },
+      "scope": "Near carriageway; bottom-center crosses y=320 in increasing y",
+      "speed": {
+        "method": "projective_y",
+        "A": 74.57296560386948,
+        "B": -13024.668764270982,
+        "h": 94.31749687941866,
+        "valid_y": [
+          269,
+          437
+        ],
+        "gate_x_range": [
+          309,
+          415
+        ],
+        "source": "Approximate manually read dash centers in current temporal median; ASSUMED 12.192 m repeat, not measured",
+        "controls_xy": [
+          [
+            312,
+            269
+          ],
+          [
+            344,
+            303
+          ],
+          [
+            391,
+            354
+          ],
+          [
+            466,
+            437
+          ]
+        ],
+        "assumed_dash_repeat_m": 12.192
+      },
+      "live_enabled": false,
+      "live_note": "Excluded from default live run after repeated upstream 503, segment timeout and frozen playlist on 2026-12-08; usable captured replay retained."
+    },
+    {
+      "key": "i495_md190",
+      "id": "d401425800f700d700437a45351f0214",
+      "kind": "freeway",
+      "gate": {
+        "y": 280,
+        "x": [
+          145,
+          350
+        ],
+        "direction": -1
+      },
+      "width": 640,
+      "height": 480,
+      "scope": "Right carriageway only; bottom-center crosses y=280 toward decreasing y",
+      "speed": {
+        "method": "vehicle_size_proxy",
+        "valid_y": [
+          180,
+          410
+        ],
+        "assumed_vehicle_length_m": 4.5,
+        "source": "ROUGH 4.5 m passenger-vehicle length divided by projected image box extent; includes perspective/vehicle-height bias; no road-distance calibration"
+      },
+      "live_enabled": true
+    },
+    {
+      "key": "md193_md586",
+      "id": "0c0159ba01210075004d823633235daa",
+      "kind": "intersection",
+      "width": 704,
+      "height": 480,
+      "polygon": [
+        [
+          80,
+          280
+        ],
+        [
+          390,
+          165
+        ],
+        [
+          700,
+          190
+        ],
+        [
+          700,
+          470
+        ],
+        [
+          120,
+          470
+        ]
+      ],
+      "scope": "Unique tracks entering the configured visible intersection polygon",
+      "live_enabled": true
+    },
+    {
+      "key": "md355_cedar",
+      "id": "ca014d5302510075004d823633235daa",
+      "kind": "intersection",
+      "width": 704,
+      "height": 480,
+      "polygon": [
+        [
+          0,
+          260
+        ],
+        [
+          520,
+          242
+        ],
+        [
+          704,
+          275
+        ],
+        [
+          704,
+          460
+        ],
+        [
+          0,
+          460
+        ]
+      ],
+      "scope": "Unique tracks entering the configured visible intersection polygon",
+      "live_enabled": true
+    }
+  ]
+}

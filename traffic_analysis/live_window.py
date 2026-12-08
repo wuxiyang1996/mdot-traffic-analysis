@@ -114,8 +114,11 @@ def capture(folder, seconds, receipt):
 
 
 def inspect_source(source):
+    source_hash = hashlib.sha256()
     with source.open("rb") as handle:
-        digest=hashlib.file_digest(handle,"sha256").hexdigest()
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            source_hash.update(chunk)
+    digest=source_hash.hexdigest()
     with av.open(str(source)) as reader:
         stream=reader.streams.video[0]
         first=last=None
