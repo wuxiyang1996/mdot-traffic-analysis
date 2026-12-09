@@ -1,0 +1,105 @@
+{
+  "baseUrl": "https://test.sites.cerra.cloud",
+  "files": [
+    {
+      "path": "public/data/lane_summary.csv",
+      "sha256": "acca8bd5f70b39cf7db5eb50410f524ea390ecaabe1078048d3d7e0c2a3fc02f",
+      "sizeBytes": 259
+    },
+    {
+      "path": "public/data/speed_summary.csv",
+      "sha256": "14e0033da2e0986d19424e631a040b8c30ef0dca07983fb4f20622fbe4fa0c7a",
+      "sizeBytes": 624
+    },
+    {
+      "path": "public/data/video_index.csv",
+      "sha256": "7b1312ddf0a2a6da20bf94f2596416337181466db5fb55333d6e35fa8cfbbec3",
+      "sizeBytes": 36752
+    },
+    {
+      "path": "public/fonts/geist-latin.woff2",
+      "sha256": "9b6f5ff45b278c744b5f379a2c4ecbaf858a842b8eaf82ac8d21b699ca16c608",
+      "sizeBytes": 29288
+    },
+    {
+      "path": "public/images/cerra.png",
+      "sha256": "9bc5cc42d59e50fbb290a16d35355878237f5264cab98f76fb3b0f846acb5103",
+      "sizeBytes": 8262
+    },
+    {
+      "path": "public/images/maryland-map.webp",
+      "sha256": "3d641df29a07e051165399f391dd4d5eb3b7f0b0a8719c58dfdc23f34e71545c",
+      "sizeBytes": 61622
+    },
+    {
+      "path": "public/media/cameras/028.webp",
+      "sha256": "d6e74f218d5cd7d46cce19c36ae036117b0c9498e021980ebb23ae12abfd5a91",
+      "sizeBytes": 18006
+    },
+    {
+      "path": "public/media/cameras/033.webp",
+      "sha256": "4b32531fafcef92cec07ba515e927b34cead5aa9ffa70b9a398889c61cb0812c",
+      "sizeBytes": 14668
+    },
+    {
+      "path": "public/media/cameras/038.webp",
+      "sha256": "bce93c81368b64511d098bf608c1a0884ab55434bde41ca5a2fb20e7eb87f6a0",
+      "sizeBytes": 10618
+    },
+    {
+      "path": "public/media/cameras/043.webp",
+      "sha256": "33dda42467a42ea4710fc0675b777ef06cdad650548214c5e3d07f7b304df9be",
+      "sizeBytes": 11530
+    },
+    {
+      "path": "public/media/cameras/048.webp",
+      "sha256": "e67a58e8c696080baa967cfefba35cd65949f441bd6872b4df5b542053a0ae0f",
+      "sizeBytes": 12876
+    },
+    {
+      "path": "public/media/cameras/053.webp",
+      "sha256": "aa13f93e987af4275d53df5ec745331eded6176bf035689ba0569842257df4a3",
+      "sizeBytes": 12908
+    },
+    {
+      "path": "public/media/cameras/061.webp",
+      "sha256": "bc33c2f176c1d0c057ad26f120e005306f4344d182519486f62abc718327579a",
+      "sizeBytes": 13624
+    },
+    {
+      "path": "public/media/cameras/069.webp",
+      "sha256": "6c94746323e1bac31c006369e7a8df39dcd3e13b7fa247401a79925fb434e620",
+      "sizeBytes": 11762
+    },
+    {
+      "path": "public/media/cameras/077.webp",
+      "sha256": "4286bf435dce347ec1fc41a2aaee352edc2332570613f8f9c52827d72aa0dba3",
+      "sizeBytes": 14744
+    },
+    {
+      "path": "public/media/cameras/083.webp",
+      "sha256": "2a65889683d69cb20d6e6df378f46253f5620b353dcbf25bc4acb56c69816d8d",
+      "sizeBytes": 12698
+    },
+    {
+      "path": "public/media/cameras/089.webp",
+      "sha256": "d90e0f5b23c64b5532ac01477451e7c7d61b8bd98d671bb37211000e4e1808a2",
+      "sizeBytes": 15556
+    },
+    {
+      "path": "public/media/cameras/095.webp",
+      "sha256": "7ed8d0cd7499f861c760a3a3323082a3f3024df373db85b032f3f2dee58b1c22",
+      "sizeBytes": 14764
+    },
+    {
+      "path": "public/media/pilot-clip.mp4",
+      "sha256": "563474ec490b9c65b84cdc5b68b1b1e31b8462c1d6eeeda544dbb220a9e1eab0",
+      "sizeBytes": 1542175
+    },
+    {
+      "path": "public/media/pilot-frame.webp",
+      "sha256": "d046a56f155d60e75427699aa903f2cb9d31f4f0252165bfffaf198ad2cf71a7",
+      "sizeBytes": 58268
+    }
+  ]
+}

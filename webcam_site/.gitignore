@@ -1,0 +1,6 @@
+__pycache__/
+public/media/
+public/images/
+public/fonts/*.woff2
+public/data/*.csv
+public/data/chart-cameras.json

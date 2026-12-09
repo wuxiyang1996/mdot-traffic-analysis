@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "runtime": "python3.12",
+  "start": ["python", "app.py"],
+  "healthPath": "/",
+  "egress": "none"
+}
