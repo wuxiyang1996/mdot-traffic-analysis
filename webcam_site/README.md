@@ -60,6 +60,15 @@ uses its normal HTTP cache; no tile proxy, bulk download or prefetch exists.
 OpenStreetMap attribution stays visible. Tile failures leave the camera list and
 coordinates available and display a warning.
 
+Cerra's page response currently sets `Referrer-Policy: no-referrer`. The tile
+layer explicitly sets `referrerPolicy: "strict-origin-when-cross-origin"` on its
+images so OSM receives the genuine site origin, as required by its usage policy.
+This setting does not disclose page paths, query strings or credentials, and
+does not change site visibility or Cerra's policy for other page resources.
+When checking a deployment, inspect actual outgoing tile requests for
+`Referer: https://test.sites.cerra.cloud/`; a successful response from one test
+network alone does not establish compliance across clients.
+
 For a larger public deployment, choose an appropriate tile provider or host your
 own tiles under its usage terms; the current map is a preview. See the
 [OSM tile usage policy](https://operations.osmfoundation.org/policies/tiles/).
@@ -107,5 +116,9 @@ the pilot MP4 returned a correct 1,024-byte HTTP 206 range response. Region,
 route, search, study-only, empty-result, marker/list selection, pagination,
 navigation and unavailable-data states were exercised locally.
 
-Cerra deployment: `587f9d81-91df-4f4a-9f12-91e286904718`.
-Source revision: `8130675c3a25ce5e913a2761e58fed27bef21b7771dfa34d69ae6ed222e01e0a`.
+Follow-up map fix: verified that outgoing tile requests send the site origin
+under Cerra's unchanged `no-referrer` page policy. The page and all observed tile
+responses returned HTTP 200; all 554 camera locations loaded without JS errors.
+
+Cerra deployment: `725da537-75f1-453a-86f8-063a4586c67d`.
+Source revision: `7bbd4495ecff69ac16db93b4d96c81ccdbe3936a60f1138b4935d37478a7d2d6`.

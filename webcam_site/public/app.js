@@ -33,6 +33,9 @@ function initializeMap() {
   map.attributionControl.setPrefix(false);
   const tiles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 18,
+    // Cerra sets no-referrer on the page; OSM requires the genuine site origin.
+    // Scope this to tile images and avoid disclosing page paths or query strings.
+    referrerPolicy: "strict-origin-when-cross-origin",
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
   }).addTo(map);
   let tileFailed = false;
