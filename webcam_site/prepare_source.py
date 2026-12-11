@@ -11,7 +11,7 @@ else:
 
 SITE = Path(__file__).resolve().parent
 REPO = SITE.parent
-RUNTIME_FILES = ('app.py', 'backend.py', 'Dockerfile', '.dockerignore', 'requirements.txt', 'cerra.json')
+RUNTIME_FILES = ('app.py', 'backend.py', 'camera_snapshots.py', 'Dockerfile', '.dockerignore', 'requirements.txt', 'cerra.json')
 PIPELINE_FILES = ('chart_stream.py', 'measure.py', 'multicam/__init__.py',
                   'multicam/common.py', 'multicam/engine.py', 'multicam/remote.py',
                   'multicam/remote_worker.py', 'multicam/live_source.py', 'multicam/live_worker.py',

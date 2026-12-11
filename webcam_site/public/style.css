@@ -154,7 +154,13 @@ select{appearance:none;background:#fff url("data:image/svg+xml,%3Csvg xmlns='htt
 .leaflet-tile-pane{filter:grayscale(.65) saturate(.55)}
 
 #camera-selection.monitoring .camera-detail{min-height:0}
-#camera-selection.monitoring .camera-detail img,#camera-selection.monitoring #cam-placeholder,#camera-selection.monitoring #cam-status{display:none}
+#mobile-camera-choice{display:none}
+@media(max-width:900px){
+  #mobile-camera-choice{display:flex;align-items:center;gap:9px}
+  #mobile-camera-choice>div{flex:1;min-width:0}
+  #mobile-camera-choice img,#mobile-camera-choice [data-snapshot-placeholder]{width:64px;height:48px;object-fit:cover;flex:none;background:#edf1ee;border-radius:3px}
+  #mobile-camera-choice small{color:var(--muted);font-size:.78rem}
+}
 #live-preview{margin-top:10px}
 #live-frame{display:block;max-width:100%;max-height:165px;width:auto;height:auto;background:#191b1b}
 #live-caption,#live-metrics p{font-size:.875rem;color:var(--muted);line-height:1.45}

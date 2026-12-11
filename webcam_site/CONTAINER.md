@@ -37,6 +37,16 @@ use the same enabled pilot cameras from `traffic_analysis/multicam/cameras.json`
 
 ## Live monitoring
 
+The active camera directory can request `GET /api/camera-snapshot/<camera-key>`
+even while counting is paused. The container retrieves the newest CHART segment
+on demand and encodes its last frame on CPU. Viewers share a short in-memory
+cache per enabled camera. The JSON response carries the segment receipt time,
+age and a suggested refresh interval alongside a base64 JPEG. A request with
+`?since=<last-receipt>` omits the JPEG when the client already has that
+frame. While loading, or after the frame reaches 45 seconds old, the response
+gives the current status and a retry delay. Opening the directory requires no
+model request or recording session.
+
 After configuring the model services, the operator can start a **two-minute live
 round** on all enabled cameras or name a subset. Only the private operator
 command can choose a different duration or request a run that lasts until stopped.
@@ -241,7 +251,7 @@ python -m unittest traffic_analysis.multicam.test_engine \
   traffic_analysis.multicam.test_capture traffic_analysis.multicam.test_remote \
   traffic_analysis.multicam.test_remote_worker traffic_analysis.multicam.test_live_source \
   traffic_analysis.multicam.test_live_worker webcam_site.test_backend webcam_site.test_live_cli \
-  webcam_site.test_live_continue
+  webcam_site.test_live_continue webcam_site.test_camera_snapshots
 ```
 
 Tests cover camera timing/counting, original-pixel detector responses, frame

@@ -20,6 +20,11 @@ from traffic_analysis.multicam.remote import (
 from traffic_analysis.multicam.remote_worker import Cancelled, capture_probe, run
 from traffic_analysis.multicam.live_worker import run_live
 
+if __package__:
+    from .camera_snapshots import CameraSnapshots
+else:
+    from camera_snapshots import CameraSnapshots
+
 SITE_ID = 'e113fb69-67ee-47df-9fc9-01543252c17e'
 LIVE_ROUND_SECONDS = 120
 LIVE_OPTIONS = ('gemma_model', 'gemma_base_url', 'yolo_url', 'yolo_protocol', 'yolo_batch', 'yolo_transport')
@@ -79,6 +84,7 @@ class Backend:
         self.jobs_dir.mkdir(parents=True, exist_ok=True)
         pilot = json.loads(CAMERAS_FILE.read_text())['cameras']
         self.active_cameras = {c['key']: c for c in pilot if c.get('live_enabled', True)}
+        self.snapshots = CameraSnapshots(self.active_cameras)
         self.lock = threading.RLock()
         self.thread = None
         self.cancel = threading.Event()

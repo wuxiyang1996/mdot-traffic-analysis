@@ -53,7 +53,11 @@
         <div class="catalog"><div class="rail-heading"><h2>Active pilot cameras</h2><span id="directory-count" class="counter" aria-live="polite">—</span></div>
           <div id="camera-list" class="camera-list" aria-label="Camera directory"></div>
           <p id="directory-message" class="directory-message" role="status">Loading camera directory…</p>
-          <select id="mobile-camera" aria-label="Select a camera"></select>
+          <div id="mobile-camera-choice">
+            <img data-snapshot-image width="64" height="48" alt="" hidden>
+            <span data-snapshot-placeholder aria-hidden="true"></span>
+            <div><select id="mobile-camera" aria-label="Select a camera"></select><small data-snapshot-caption></small></div>
+          </div>
         </div>
       </aside>
       <section class="stage" aria-label="Maryland camera location preview">
@@ -73,10 +77,10 @@
         <div class="map-cards">
           <article id="camera-selection" class="selection panel">
             <div class="section-head"><p class="eyebrow">Selected camera</p><span class="chip" id="cam-role" hidden>Pilot camera</span></div>
-            <div class="camera-detail">
-              <img id="cam-image" width="128" height="96" alt="" hidden>
-              <div id="cam-placeholder" class="camera-placeholder" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="12" height="12" rx="2"/><path d="m15 10 6-3v10l-6-3"/></svg><span>Preview pending</span></div>
-              <div><h2 id="cam-name">Select a camera</h2><p id="cam-meta">Explore the map or camera directory.</p><p id="cam-coords" class="coordinates"></p><p id="cam-status" class="camera-status"></p><p id="cam-analysis" class="camera-status" hidden></p></div>
+            <div class="camera-detail" id="selected-snapshot">
+              <img data-snapshot-image id="cam-image" width="128" height="96" alt="" hidden>
+              <div data-snapshot-placeholder id="cam-placeholder" class="camera-placeholder" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="12" height="12" rx="2"/><path d="m15 10 6-3v10l-6-3"/></svg><span>Preview pending</span></div>
+              <div><h2 id="cam-name">Select a camera</h2><p id="cam-meta">Explore the map or camera directory.</p><p id="cam-coords" class="coordinates"></p><p data-snapshot-caption id="cam-status" class="camera-status"></p><p id="cam-analysis" class="camera-status" hidden></p></div>
             </div>
             <figure id="live-preview" hidden><img id="live-frame" alt="" hidden><figcaption id="live-caption"></figcaption></figure>
             <div class="camera-actions"><a class="card-link" id="cam-action" href="https://chart.maryland.gov/TrafficCameras/GetTrafficCameras" target="_blank" rel="noopener noreferrer" hidden>Open camera on CHART</a><a class="card-link" id="cam-archive" hidden>View archive</a></div>

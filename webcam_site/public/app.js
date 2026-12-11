@@ -11,6 +11,10 @@ let backendStatus = null;
 let statusUnavailable = false, statusTimer, statusPending = false;
 let continuingJob = null, continuationErrorJob = null;
 const markers = new Map();
+const directorySnapshots = new Map();
+let directorySnapshotTimer;
+const snapshotTime = new Intl.DateTimeFormat("en-US", {timeZone: "America/New_York",
+  hour: "numeric", minute: "2-digit", second: "2-digit", timeZoneName: "short"});
 const cameraSVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="12" height="12" rx="2"/><path d="m15 10 6-3v10l-6-3"/></svg>';
 
 function duration(seconds) {
@@ -64,14 +68,8 @@ function showCamera(camera, focusMap = false) {
   byId("cam-name").textContent = camera?.name || "No matching cameras";
   byId("cam-meta").textContent = camera ? camera.route + " · " + camera.regions.join(" / ") : "Try another road or clear the filters.";
   byId("cam-coords").textContent = camera ? camera.latitude.toFixed(5) + "° N · " + Math.abs(camera.longitude).toFixed(5) + "° W" : "";
-  byId("cam-status").textContent = camera ? (archive ? "Archive · Dec 3, 2026 · " + archive.clips + " clips · " + duration(archive.seconds) : "Video preview pending") : "";
-  const img = byId("cam-image");
-  img.hidden = !archive;
-  byId("cam-placeholder").hidden = !!archive;
-  if (archive) {
-    img.src = archive.image;
-    img.alt = "Archived footage from December 3, 2026 at " + archive.name;
-  } else img.removeAttribute("src");
+  byId("selected-snapshot").dataset.snapshotCamera = selectedId;
+  byId("mobile-camera-choice").dataset.snapshotCamera = selectedId;
   const action = byId("cam-action");
   action.hidden = !camera;
   if (camera) action.href = camera.url;
@@ -101,20 +99,23 @@ function cameraButton(camera) {
   button.className = "camera-option";
   button.dataset.camera = camera.id;
   button.setAttribute("aria-pressed", String(camera.id === selectedId));
-  const archive = archiveById.get(camera.id);
-  let preview;
-  if (archive) {
-    preview = document.createElement("img");
-    preview.alt = ""; preview.src = archive.image; preview.loading = "lazy";
-  } else {
-    preview = document.createElement("span"); preview.className = "list-camera-icon";
-    preview.innerHTML = cameraSVG;
-  }
+  button.dataset.snapshotCamera = camera.id;
+  const preview = document.createElement("img");
+  preview.alt = "";
+  preview.hidden = true;
+  preview.dataset.snapshotImage = "";
+  const placeholder = document.createElement("span");
+  placeholder.className = "list-camera-icon";
+  placeholder.dataset.snapshotPlaceholder = "";
+  placeholder.innerHTML = cameraSVG;
   const label = document.createElement("span");
   const name = document.createElement("strong"); name.textContent = camera.name;
   const note = document.createElement("small");
   note.textContent = camera.route + " · " + (camera.kind === "freeway" ? "Freeway" : "Intersection");
-  label.append(name, note); button.append(preview, label);
+  const caption = document.createElement("small");
+  caption.dataset.snapshotCaption = "";
+  label.append(name, note, caption);
+  button.append(placeholder, preview, label);
   button.addEventListener("click", () => showCamera(camera, true));
   return button;
 }
@@ -250,6 +251,87 @@ function ageText(seconds) {
   if (seconds < 3600) return Math.floor(seconds / 60) + "m ago";
   if (seconds < 86400) return Math.floor(seconds / 3600) + "h ago";
   return Math.floor(seconds / 86400) + "d ago";
+}
+
+function displayDirectorySnapshot(target, entry) {
+  const image = target.querySelector("[data-snapshot-image]");
+  const ready = entry?.url && performance.now() < entry.expires;
+  if (ready) {
+    if (image.getAttribute("src") !== entry.url) image.src = entry.url;
+    image.dataset.source = entry.source;
+    image.dataset.receivedAt = entry.receivedAt;
+    image.title = entry.caption;
+  } else {
+    image.removeAttribute("src");
+    image.removeAttribute("title");
+    delete image.dataset.source;
+    delete image.dataset.receivedAt;
+  }
+  image.hidden = !ready;
+  target.querySelector("[data-snapshot-placeholder]").hidden = Boolean(ready);
+  target.querySelector("[data-snapshot-caption]").textContent = ready ? entry.caption
+    : !target.dataset.snapshotCamera ? "" : entry?.unavailable ? "Live snapshot unavailable" : "Waiting for live snapshot";
+}
+
+async function fetchDirectorySnapshot(entry) {
+  entry.loading = true;
+  let retrySeconds = 5;
+  try {
+    const query = entry.url ? "?since=" + encodeURIComponent(entry.receivedAt) : "";
+    const response = await fetch(entry.source + query, {cache: "no-store", signal: AbortSignal.timeout(8000)});
+    if (!response.ok) throw new Error("Snapshot unavailable");
+    const snapshot = await response.json();
+    retrySeconds = Number(snapshot.retry_after_s) || 5;
+    if (snapshot.status === "ready") {
+      const timestamp = Date.parse(snapshot.received_at);
+      if (!Number.isFinite(timestamp) || !Number.isFinite(snapshot.age_s) || snapshot.age_s >= 45) {
+        throw new Error("Expired snapshot");
+      }
+      if (snapshot.image_base64) entry.url = "data:image/jpeg;base64," + snapshot.image_base64;
+      else if (!entry.url || entry.receivedAt !== snapshot.received_at) throw new Error("Missing image");
+      entry.receivedAt = snapshot.received_at;
+      entry.caption = "Live snapshot · Received " + snapshotTime.format(timestamp);
+      entry.expires = performance.now() + (45 - snapshot.age_s) * 1000;
+      entry.unavailable = false;
+    } else {
+      entry.unavailable = snapshot.status !== "loading";
+      entry.url = null;
+    }
+  } catch {
+    entry.unavailable = true;
+    entry.url = null;
+  } finally {
+    entry.loading = false;
+    entry.next = performance.now() + 1000 * Math.max(1, Math.min(20, retrySeconds));
+    refreshDirectorySnapshots();
+  }
+}
+
+function refreshDirectorySnapshots() {
+  clearTimeout(directorySnapshotTimer);
+  if (document.hidden || byId("workspace-view").hidden) return;
+  let nextCheck = Infinity;
+  for (const target of document.querySelectorAll("[data-snapshot-camera]")) {
+    if (!target.getClientRects().length) continue;
+    const id = target.dataset.snapshotCamera;
+    const camera = backendStatus?.pilot_cameras?.find(pilot => pilot.id === id && pilot.enabled);
+    if (!camera) {
+      displayDirectorySnapshot(target, null);
+      continue;
+    }
+    if (!directorySnapshots.has(id)) directorySnapshots.set(id, {
+      source: "api/camera-snapshot/" + encodeURIComponent(camera.key), next: 0
+    });
+    const entry = directorySnapshots.get(id);
+    displayDirectorySnapshot(target, entry);
+    const now = performance.now();
+    if (!entry.loading && now >= entry.next) fetchDirectorySnapshot(entry);
+    if (!entry.loading) nextCheck = Math.min(nextCheck, entry.next);
+    if (entry.url && entry.expires > now) nextCheck = Math.min(nextCheck, entry.expires);
+  }
+  if (Number.isFinite(nextCheck)) {
+    directorySnapshotTimer = setTimeout(refreshDirectorySnapshots, Math.max(50, nextCheck - performance.now()));
+  }
 }
 
 function showLivePreview(job, key, camera, preview = byId("live-preview"), name = byId("cam-name").textContent) {
@@ -424,6 +506,7 @@ function showAnalysisStatus() {
     return;
   }
   if (byId("workspace-view").hidden) return;
+  refreshDirectorySnapshots();
   const output = byId("cam-analysis");
   output.hidden = true;
   const job = backendStatus?.job;
@@ -539,5 +622,6 @@ async function refreshAnalysisStatus() {
     if (!document.hidden) statusTimer = setTimeout(refreshAnalysisStatus, backendStatus?.job?.state === "running" ? 2000 : 5000);
   }
 }
+document.addEventListener("visibilitychange", refreshDirectorySnapshots);
 document.addEventListener("visibilitychange", refreshAnalysisStatus);
 refreshAnalysisStatus();

@@ -223,6 +223,32 @@ class BackendTests(unittest.TestCase):
                        {'mode': 'analysis', 'seconds': 10, 'cameras': ['i495_md97']}):
             with self.subTest(fields=fields), self.assertRaises(ValueError): self.backend.start(fields)
 
+    def test_snapshot_receipt_and_bytes_travel_together_through_json_gateway(self):
+        stamp = '2026-12-11T19:00:00Z'
+        ready = {'received_at': stamp, 'age_s': 3.0, 'status': 'ready', 'retry_after_s': 17}
+        loading = {'received_at': None, 'age_s': None, 'status': 'loading', 'retry_after_s': 2}
+        with ThreadingHTTPServer(('127.0.0.1', 0), SiteHandler) as server:
+            server.backend = self.backend
+            worker = threading.Thread(target=server.serve_forever, daemon=True)
+            worker.start()
+            url = f'http://127.0.0.1:{server.server_port}/api/camera-snapshot/i95_403028'
+            try:
+                with patch.object(self.backend.snapshots, 'get', side_effect=[
+                        (None, loading), (b'jpeg', dict(ready)), (b'jpeg', dict(ready))]):
+                    for suffix, status, content in (('', 'loading', None), ('', 'ready', 'anBlZw=='),
+                                                    ('?since=' + stamp, 'ready', None)):
+                        with request.urlopen(url + suffix) as response:
+                            self.assertEqual(response.headers.get_content_type(), 'application/json')
+                            value = json.load(response)
+                        self.assertEqual(value['status'], status)
+                        self.assertEqual(value['image_base64'], content)
+                        if status == 'ready':
+                            self.assertEqual(value['received_at'], stamp)
+                self.assertIsNone(self.backend.status()['job'])
+            finally:
+                server.shutdown()
+                worker.join(2)
+
     def test_no_token_and_wrong_site_are_denied(self):
         self.assertFalse(authorize_site_token(None))
         self.assertFalse(authorize_site_token('Bearer fake'))

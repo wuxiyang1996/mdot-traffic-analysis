@@ -1,3 +1,4 @@
+import base64
 import mimetypes
 import json
 import os
@@ -6,7 +7,7 @@ import sys
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 # Local checkout keeps the shared CPU pipeline beside webcam_site; packaged
 # Cerra source puts that package beside app.py instead.
@@ -70,6 +71,17 @@ class SiteHandler(BaseHTTPRequestHandler):
             self.json_response(200, {'ok': True, 'runtime': 'cpu_remote_inference'}, include_body)
         elif path == '/api/status':
             self.json_response(200, self.server.backend.status(), include_body)
+        elif match := re.fullmatch(r'/api/camera-snapshot/([a-z0-9_]+)', path):
+            try:
+                jpeg, snapshot = self.server.backend.snapshots.get(match[1])
+            except KeyError:
+                self.json_response(404, {'error': 'Unknown camera'}, include_body)
+                return
+            # Cerra filters custom response headers. Deliver the receipt with the image.
+            since = parse_qs(urlsplit(self.path).query).get('since', [None])[0]
+            snapshot['image_base64'] = (base64.b64encode(jpeg).decode('ascii')
+                                        if jpeg and since != snapshot['received_at'] else None)
+            self.json_response(200, snapshot, include_body)
         elif match := re.fullmatch(r'/api/live-preview/(job-[0-9a-f-]{36})/([a-z0-9_]+)\.jpg', path):
             data = self.server.backend.preview(*match.groups())
             if data is None:

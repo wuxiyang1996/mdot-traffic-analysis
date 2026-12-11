@@ -48,9 +48,12 @@ the directory. `--input` can normalize a previously downloaded CHART export.
   archived I-95 pilot card always refers to the December 3 study.
 - Green pins represent directory cameras; amber pins indicate cameras with a
   study archive. These colors do not indicate live stream health.
-- The selected card opens CHART's official viewer in another tab. Archive
-  thumbnails are labeled with their recording date. During live monitoring each
-  camera displays its latest analyzed video frame and time.
+- The active camera directory displays on-demand JPEG snapshots from the newest
+  complete CHART HLS segments, including while counting is paused. The time
+  under each thumbnail is the container's segment receipt time in Eastern time.
+  The visible workspace checks for updates about every 20 seconds and shows
+  a placeholder if fresh footage is unavailable. The selected card links to
+  the official CHART viewer and labels the separately saved analysis frame.
 - An operator starts the first live round. It runs for two minutes by default
   and then pauses. After a 120-second round completes, a visitor can click
   **Continue for 2 minutes** to resume on the same cameras. The browser sends
