@@ -2,9 +2,8 @@
 
 Public site: https://test.sites.cerra.cloud/
 
-This directory preserves the existing CERRA Maryland traffic study site and adds
-a CHART camera directory, real camera coordinates, map clusters, region/route
-filters, search, and selection shared between the map and camera list. The
+The workspace shows the CHART cameras enabled for the Maryland traffic pilot.
+The map, search, region/route filters and mobile selector share this list. The
 December 3 archive, pilot video, counts, provisional speeds and methods pages
 remain available. Only code, documentation and asset metadata are tracked in Git.
 
@@ -26,8 +25,9 @@ images, font, video and CSVs into ignored paths, validating their original SHA-2
 hashes from `assets-manifest.json`. It leaves matching files untouched. The
 deployed site must remain reachable to bootstrap those existing assets.
 
-`refresh_catalog.py` downloads the public CHART camera export, validates unique
-camera IDs and Maryland-area coordinates, and atomically writes the ignored
+`refresh_catalog.py` joins the public CHART export to enabled IDs in the
+[pilot configuration](../traffic_analysis/multicam/cameras.json), validates those
+IDs and Maryland-area coordinates, and atomically writes the ignored
 `public/data/chart-cameras.json`. It records the actual retrieval time in UTC; the
 UI displays the date in America/New_York. The snapshot is served locally and is
 not refreshed on each browser request. Run the script and redeploy when updating
@@ -35,12 +35,14 @@ the directory. `--input` can normalize a previously downloaded CHART export.
 
 ## Data and UI boundaries
 
-- The December 8, 2026 snapshot contained 554 cameras. This number can change.
-- `public/cameras.js` contains the existing 13-camera study configuration. Its
-  `cameraId` values join the directory by the exact CHART ID from the archive
-  index, rather than guessing from coordinates. Thirteen study cameras and 100
-  archived clips match the current directory.
-- All four summary cards reflect the active filters. The separately labeled
+- The December 11 pilot roster contains I-95 at I-195, I-495 at MD 190,
+  MD 193 at MD 586 and MD 355 at Cedar Lane. Set `live_enabled` in the pilot
+  configuration, refresh the catalog and redeploy to change the roster.
+  The source assembler checks that the public snapshot matches the enabled IDs and camera types.
+- `public/cameras.js` holds the historical 13-camera study archive. One active
+  pilot camera, I-95 at I-195, has December 3 footage. Archive links join on the exact CHART camera ID.
+- The summary cards show matching cameras, regions, freeway cameras and
+  intersection cameras after applying the selected filters. The separately labeled
   archived I-95 pilot card always refers to the December 3 study.
 - Green pins represent directory cameras; amber pins indicate cameras with a
   study archive. These colors do not indicate live stream health.

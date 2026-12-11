@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#151719">
-  <meta name="description" content="Explore Maryland CHART webcam locations, filter by region and route, and review archived I-95 traffic study results.">
+  <meta name="description" content="Explore active Maryland traffic pilot cameras and their latest vehicle counts.">
   <title>Maryland Freeway Traffic Study · CERRA</title>
   <link rel="stylesheet" href="vendor/leaflet.css">
   <link rel="stylesheet" href="vendor/markercluster.css">
@@ -28,10 +28,10 @@
     <section id="workspace-view" class="workspace view" aria-label="Camera workspace">
       <aside class="rail">
         <div class="intro">
-          <p class="eyebrow">MDOT CHART / Camera network</p>
+          <p class="eyebrow">MDOT CHART / Traffic pilot</p>
           <h1>Maryland traffic <br>observatory</h1>
-          <p>Explore the camera network, find a road, and open a view into Maryland traffic.</p>
-          <div class="capture">Directory snapshot · <time id="catalog-date">Loading</time></div>
+          <p>Select a pilot camera to see its latest traffic analysis.</p>
+          <div class="capture">Camera locations · <time id="catalog-date">Loading</time></div>
         </div>
         <div class="filters">
           <label class="sr" for="camera-search">Search cameras</label>
@@ -41,32 +41,32 @@
           </div>
           <label class="sr" for="camera-filter" id="filter-label">Region</label>
           <select id="camera-filter" aria-labelledby="filter-label"><option value="all">All regions</option></select>
-          <label class="archive-toggle"><input id="archive-only" type="checkbox">Study cameras only <span>13</span></label>
+          <label class="archive-toggle"><input id="archive-only" type="checkbox">With archived footage <span id="archive-count">—</span></label>
           <button id="clear-filters" class="text-button" type="button" hidden>Clear filters</button>
         </div>
-        <div class="catalog"><div class="rail-heading"><h2>Cameras</h2><span id="directory-count" class="counter" aria-live="polite">—</span></div>
+        <div class="catalog"><div class="rail-heading"><h2>Active pilot cameras</h2><span id="directory-count" class="counter" aria-live="polite">—</span></div>
           <div id="camera-list" class="camera-list" aria-label="Camera directory"></div>
           <p id="directory-message" class="directory-message" role="status">Loading camera directory…</p>
           <select id="mobile-camera" aria-label="Select a camera"></select>
         </div>
       </aside>
       <section class="stage" aria-label="Maryland camera location preview">
-        <div class="metrics" aria-label="Filtered directory and study archive" aria-live="polite">
+        <div class="metrics" aria-label="Filtered pilot cameras" aria-live="polite">
           <div><span>Matching cameras</span><strong id="n-cameras">—</strong></div>
           <div><span>Regions in view</span><strong id="n-regions">—</strong></div>
-          <div><span>Study cameras</span><strong id="n-study">—</strong></div>
-          <div><span>Archived clips</span><strong id="n-clips">—</strong></div>
+          <div><span>Freeway cameras</span><strong id="n-freeways">—</strong></div>
+          <div><span>Intersection cameras</span><strong id="n-intersections">—</strong></div>
         </div>
         <div class="map-body">
           <div id="camera-map" role="region" aria-label="Map of CHART camera locations. Use the camera list for keyboard selection."></div>
           <div class="map-heading"><span class="map-key" aria-hidden="true"></span> Camera locations <span class="map-preview">Map preview</span></div>
           <button id="reset-map" class="map-reset" type="button">Fit cameras</button>
-          <div class="map-notes"><span class="legend-dot"></span> CHART camera <span class="legend-dot study"></span> Study archive</div>
+          <div class="map-notes"><span class="legend-dot"></span> Pilot camera <span class="legend-dot study"></span> With archived footage</div>
           <p id="map-warning" role="status" hidden></p>
         </div>
         <div class="map-cards">
           <article class="selection panel" aria-live="polite">
-            <div class="section-head"><p class="eyebrow">Selected camera</p><span class="chip" id="cam-role">Directory camera</span></div>
+            <div class="section-head"><p class="eyebrow">Selected camera</p><span class="chip" id="cam-role" hidden>Pilot camera</span></div>
             <div class="camera-detail">
               <img id="cam-image" width="128" height="96" alt="" hidden>
               <div id="cam-placeholder" class="camera-placeholder" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="12" height="12" rx="2"/><path d="m15 10 6-3v10l-6-3"/></svg><span>Preview pending</span></div>
@@ -103,7 +103,7 @@
         <article class="text-card panel"><p class="eyebrow">Capture</p><h2>Nighttime video archive</h2><p>The archive contains 100 clips recorded on December 3, 2026, across I-95, I-495 and I-695. Cameras recorded concurrently. The 72 minutes and 9 seconds of footage sum the durations of individual clips.</p><a class="card-link" href="data/video_index.csv" download>Download the 100-clip index (CSV)</a><a class="card-link" href="https://huggingface.co/datasets/IntelligenceLab/mdot-traffic-videos">Open public video dataset</a></article>
         <article class="text-card panel"><p class="eyebrow">Counting</p><h2>Vehicle crossings and flow</h2><p>At camera 403028, the detector follows vehicles to a counting line in each near-side lane. L1 is the auxiliary lane, and L5 borders the median. Hourly flow scales each lane’s crossing count by its observed duration.</p><a class="card-link" href="https://github.com/wuxiyang1996/mdot-traffic-analysis">Open study repository</a></article>
         <article class="text-card panel"><p class="eyebrow">Validation</p><h2>Manual count comparison</h2><p>On held-out clip 018, the detector matched 20 of 21 manually observed crossings. It missed one crossing and produced no unmatched automated events. All 20 matches agreed on lane.</p><a class="card-link" href="#pilot">View pilot results</a></article>
-        <article class="text-card panel"><p class="eyebrow">Sources</p><h2>Camera and map geography</h2><p>Names, coordinates and catalog status come from a snapshot of the public MDOT CHART directory. Camera pins are real locations. Analysis is limited to configured pilot cameras when the model services are ready; the workspace shows the current service status. Catalog status does not verify whether a stream currently plays. Archive previews and pilot statistics describe recordings from December 3, 2026.</p><p>The map uses OpenStreetMap geography and tiles. Region, route and search filters update both the map and directory.</p><a class="card-link" href="https://chart.maryland.gov/TrafficCameras/GetTrafficCameras">Open MDOT CHART camera directory</a><a class="card-link" href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors and license</a></article>
+        <article class="text-card panel"><p class="eyebrow">Sources</p><h2>Camera and map geography</h2><p>The map shows cameras enabled for this traffic pilot. Names and coordinates come from the MDOT CHART directory. Select a camera to see results from its most recent completed analysis window. Archive previews and pilot statistics describe recordings from December 3, 2026.</p><p>The map uses OpenStreetMap geography and tiles. Region, route and search filters update both the map and directory.</p><a class="card-link" href="https://chart.maryland.gov/TrafficCameras/GetTrafficCameras">Open MDOT CHART camera directory</a><a class="card-link" href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors and license</a></article>
       </div>
     </section>
   </main>

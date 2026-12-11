@@ -4,6 +4,11 @@ import hashlib
 import json
 from pathlib import Path
 
+if __package__:
+    from .refresh_catalog import pilot_rows
+else:
+    from refresh_catalog import pilot_rows
+
 SITE = Path(__file__).resolve().parent
 REPO = SITE.parent
 RUNTIME_FILES = ('app.py', 'backend.py', 'Dockerfile', '.dockerignore', 'requirements.txt', 'cerra.json')
@@ -14,6 +19,9 @@ PIPELINE_FILES = ('chart_stream.py', 'measure.py', 'multicam/__init__.py',
 
 def source_files():
     files = {name: SITE / name for name in RUNTIME_FILES}
+    catalog = SITE / 'public/data/chart-cameras.json'
+    if not catalog.is_file() or catalog.is_symlink():
+        raise ValueError('Build the pilot catalog with python webcam_site/refresh_catalog.py before publishing')
     for name in PIPELINE_FILES:
         files['traffic_analysis/' + name] = REPO / 'traffic_analysis' / name
     for path in (SITE / 'public').rglob('*'):
@@ -33,6 +41,10 @@ def main():
     changes = []
     for name, path in source_files().items():
         data = path.read_bytes()
+        if name == 'public/data/chart-cameras.json':
+            rows = json.loads(data)['cameras']
+            if pilot_rows(rows) != rows:
+                raise ValueError('Pilot catalog differs from enabled cameras. Run python webcam_site/refresh_catalog.py')
         if hashlib.sha256(data).hexdigest() == remote.get(name):
             continue
         try:

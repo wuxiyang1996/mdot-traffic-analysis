@@ -1,4 +1,4 @@
-"""Fetch a public CHART directory snapshot; no credentials or video downloads."""
+"""Build the active pilot camera directory from CHART locations."""
 import argparse
 from datetime import datetime, timezone
 import json
@@ -9,14 +9,35 @@ import subprocess
 
 SOURCE = "https://chartexp1.sha.maryland.gov/CHARTExportClientService/getCameraMapDataJSON.do"
 OUTPUT = Path(__file__).parent / "public/data/chart-cameras.json"
+PILOT_CONFIG = Path(__file__).resolve().parent.parent / "traffic_analysis/multicam/cameras.json"
+
+
+def pilot_rows(rows):
+    """Join CHART rows to enabled pilot cameras in configuration order."""
+    config = json.loads(PILOT_CONFIG.read_text())["cameras"]
+    active = [camera for camera in config if camera.get("live_enabled", True)]
+    kinds = {camera["id"]: camera["kind"] for camera in active}
+    if len(kinds) != len(active):
+        raise ValueError("Duplicate enabled ID in the pilot configuration")
+    matches = {}
+    for row in rows:
+        camera_id = row["id"]
+        if camera_id in kinds:
+            if camera_id in matches:
+                raise ValueError(f"Duplicate active camera ID in the CHART directory: {camera_id}")
+            matches[camera_id] = {**row, "kind": kinds[camera_id]}
+    missing = kinds.keys() - matches.keys()
+    if missing:
+        raise ValueError(f"Enabled camera IDs missing from CHART: {', '.join(sorted(missing))}")
+    return [matches[camera_id] for camera_id in kinds]
 
 
 def normalize(payload):
-    cameras, seen = [], set()
-    for row in payload["data"]:
+    cameras = []
+    for row in pilot_rows(payload["data"]):
         camera_id = row["id"]
-        if not re.fullmatch(r"[a-fA-F0-9]+", camera_id) or camera_id in seen:
-            raise ValueError("Invalid or duplicate CHART camera ID")
+        if not re.fullmatch(r"[a-fA-F0-9]+", camera_id):
+            raise ValueError("Invalid CHART camera ID")
         latitude, longitude = float(row["lat"]), float(row["lon"])
         if not (math.isfinite(latitude) and math.isfinite(longitude)
                 and 37 < latitude < 41 and -81 < longitude < -74):
@@ -26,6 +47,7 @@ def normalize(payload):
         route = f"{prefix}-{number}{row.get('routeSuffix', '')}" if prefix and number else "Other roads"
         cameras.append({
             "id": camera_id,
+            "kind": row["kind"],
             "name": row.get("description") or row["name"],
             "route": route,
             "regions": row.get("cameraCategories", []),
@@ -34,13 +56,10 @@ def normalize(payload):
             "sourceUpdatedAt": row.get("lastCachedDataUpdateTime"),
             "url": f"https://chart.maryland.gov/Video/GetVideo/{camera_id}",
         })
-        seen.add(camera_id)
-    if not cameras:
-        raise ValueError("Refusing to replace the catalog with an empty directory")
     return {
         "source": SOURCE,
         "fetchedAt": datetime.now(timezone.utc).isoformat(),
-        "cameras": sorted(cameras, key=lambda camera: (camera["route"], camera["name"])),
+        "cameras": cameras,
     }
 
 

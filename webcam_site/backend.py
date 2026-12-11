@@ -74,7 +74,8 @@ class Backend:
         self.root = Path(data_dir or os.environ.get('DATA_DIR', '/data')) / 'traffic'
         self.jobs_dir = self.root / 'jobs'
         self.jobs_dir.mkdir(parents=True, exist_ok=True)
-        self.cameras = json.loads(CAMERAS_FILE.read_text())['cameras']
+        pilot = json.loads(CAMERAS_FILE.read_text())['cameras']
+        self.active_cameras = {c['key']: c for c in pilot if c.get('live_enabled', True)}
         self.lock = threading.RLock()
         self.thread = None
         self.cancel = threading.Event()
@@ -123,8 +124,8 @@ class Backend:
                 'credential_persistence': 'environment_or_memory_only',
                 'gpu_memory_gib': None,
                 'gpu_memory_note': 'Host-service GPU metrics are not available inside this container',
-                'pilot_cameras': [{'key': c['key'], 'id': c['id'], 'kind': c['kind'],
-                                   'enabled': c.get('live_enabled', True)} for c in self.cameras],
+                'pilot_cameras': [{'key': c['key'], 'id': c['id'], 'kind': c['kind'], 'enabled': True}
+                                  for c in self.active_cameras.values()],
                 'job': copy.deepcopy(self.job),
             }
 
@@ -180,10 +181,10 @@ class Backend:
         seconds = fields.get('seconds', 30)
         if mode not in ('analysis', 'capture_probe') or type(seconds) is not int or not 10 <= seconds <= 60:
             raise ValueError('Runs must be analysis or capture_probe, for 10–60 seconds')
+        enabled = self.active_cameras
         keys = fields.get('cameras')
         if keys is None:
-            keys = [c['key'] for c in self.cameras if c.get('live_enabled', True)]
-        enabled = {c['key']: c for c in self.cameras if c.get('live_enabled', True)}
+            keys = list(enabled)
         if (not isinstance(keys, list) or not 1 <= len(keys) <= 5 or
                 any(not isinstance(key, str) or key not in enabled for key in keys) or len(set(keys)) != len(keys)):
             raise ValueError('Select unique, enabled pilot camera keys')

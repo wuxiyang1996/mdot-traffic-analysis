@@ -32,8 +32,8 @@ its own configured access to those services before an analysis run can start.
 
 The website displays only completed analysis windows as counts; an unfinished
 or failed run is labeled incomplete. Capture probes have `count: null` and do
-not populate analysis counts. The map directory contains hundreds of positions,
-but the worker only accepts the fixed, configured pilot cameras.
+not populate analysis counts. The public directory, status roster and worker
+use the same enabled pilot cameras from `traffic_analysis/multicam/cameras.json`.
 
 ## Runtime
 

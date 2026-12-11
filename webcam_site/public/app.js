@@ -56,7 +56,8 @@ function showCamera(camera, focusMap = false) {
   if (previous && markers.has(previous.id)) markers.get(previous.id).setIcon(markerIcon(previous));
   selectedId = camera?.id || "";
   const archive = camera && archiveById.get(camera.id);
-  byId("cam-role").textContent = archive ? (archive.role === "pilot" ? "Study pilot" : "Study archive") : "Directory camera";
+  byId("cam-role").hidden = !camera;
+  if (camera) byId("cam-role").textContent = camera.kind === "freeway" ? "Freeway" : "Intersection";
   byId("cam-name").textContent = camera?.name || "No matching cameras";
   byId("cam-meta").textContent = camera ? camera.route + " · " + camera.regions.join(" / ") : "Try another road or clear the filters.";
   byId("cam-coords").textContent = camera ? camera.latitude.toFixed(5) + "° N · " + Math.abs(camera.longitude).toFixed(5) + "° W" : "";
@@ -109,7 +110,7 @@ function cameraButton(camera) {
   const label = document.createElement("span");
   const name = document.createElement("strong"); name.textContent = camera.name;
   const note = document.createElement("small");
-  note.textContent = camera.route + " · " + (archive ? "Study archive" : camera.regions[0] || "Maryland");
+  note.textContent = camera.route + " · " + (camera.kind === "freeway" ? "Freeway" : "Intersection");
   label.append(name, note); button.append(preview, label);
   button.addEventListener("click", () => showCamera(camera, true));
   return button;
@@ -152,10 +153,9 @@ function applyFilters() {
   byId("directory-count").textContent = filtered.length;
   byId("n-cameras").textContent = filtered.length;
   byId("n-regions").textContent = new Set(filtered.flatMap(camera => camera.regions)).size;
-  const archives = filtered.map(camera => archiveById.get(camera.id)).filter(Boolean);
-  byId("n-study").textContent = archives.length;
-  byId("n-clips").textContent = archives.reduce((total, archive) => total + archive.clips, 0);
-  byId("directory-message").textContent = filtered.length ? "" : "No cameras match these filters.";
+  byId("n-freeways").textContent = filtered.filter(camera => camera.kind === "freeway").length;
+  byId("n-intersections").textContent = filtered.filter(camera => camera.kind === "intersection").length;
+  byId("directory-message").textContent = filtered.length ? "" : (catalog.length ? "No cameras match these filters." : "No pilot cameras are enabled.");
   byId("directory-message").hidden = !!filtered.length;
   byId("mobile-camera").replaceChildren(...filtered.map(camera => new Option(camera.name, camera.id)));
   byId("mobile-camera").disabled = !filtered.length;
@@ -194,12 +194,12 @@ function showPage() {
 }
 async function loadCatalog() {
   try {
-    const response = await fetch("data/chart-cameras.json");
+    const response = await fetch("data/chart-cameras.json", {cache: "no-store"});
     if (!response.ok) throw new Error("Directory unavailable");
     const snapshot = await response.json();
-    if (!Array.isArray(snapshot.cameras) || !snapshot.cameras.length) throw new Error("Empty catalog");
+    if (!Array.isArray(snapshot.cameras) || !snapshot.cameras.every(camera => ["freeway", "intersection"].includes(camera.kind))) throw new Error("Invalid pilot catalog");
     catalog = snapshot.cameras;
-    catalog.sort((a, b) => Number(archiveById.has(b.id)) - Number(archiveById.has(a.id)) || a.route.localeCompare(b.route, undefined, {numeric: true}) || a.name.localeCompare(b.name));
+    byId("archive-count").textContent = catalog.filter(camera => archiveById.has(camera.id)).length;
     const date = new Date(snapshot.fetchedAt);
     byId("catalog-date").textContent = date.toLocaleDateString("en-US", {month: "short", day: "numeric", year: "numeric", timeZone: "America/New_York"});
     byId("catalog-date").dateTime = snapshot.fetchedAt;
