@@ -42,7 +42,7 @@ the directory. `--input` can normalize a previously downloaded CHART export.
   configuration, refresh the catalog and redeploy to change the roster.
   The source assembler checks that the public snapshot matches the enabled IDs and camera types.
 - `public/cameras.js` holds the historical 13-camera study archive. One active
-  pilot camera, I-95 at I-195, has December 3 footage. Archive links join on the exact CHART camera ID.
+  pilot camera, I-95 at I-195, has December 3 footage. The map matches archive availability by CHART camera ID.
 - The summary cards show matching cameras, regions, freeway cameras and
   intersection cameras after applying the selected filters. The separately labeled
   archived I-95 pilot card always refers to the December 3 study.
@@ -52,8 +52,8 @@ the directory. `--input` can normalize a previously downloaded CHART export.
   complete CHART HLS segments, including while counting is paused. The time
   under each thumbnail is the container's segment receipt time in Eastern time.
   The visible workspace checks for updates about every 20 seconds and shows
-  a placeholder if fresh footage is unavailable. The selected card links to
-  the official CHART viewer and labels the separately saved analysis frame.
+  a placeholder if fresh footage is unavailable. The selected card labels the
+  separately saved analysis frame. Historical footage is available in the Archive tab.
 - An operator starts the first live round. It runs for two minutes by default
   and then pauses. After a 120-second round completes, a visitor can click
   **Continue for 2 minutes** to resume on the same cameras. The browser sends
@@ -126,7 +126,7 @@ credentials, access bundles and experiment data never belong in the source.
 Before deployment, check JavaScript/Python syntax, then exercise the actual site
 in a browser at desktop and mobile widths. Confirm directory counts, marker
 counts, region/route/search filters, study-only filtering, empty results, marker
-selection, official viewer links, archive navigation, and MP4 range responses.
+selection, live thumbnails, archive navigation, and MP4 range responses.
 Also check the directory-unavailable and tile-unavailable states. No GPU or
 live-stream performance claim is implied by these frontend checks.
 

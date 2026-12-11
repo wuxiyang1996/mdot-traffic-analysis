@@ -62,7 +62,6 @@ function showCamera(camera, focusMap = false) {
   const previous = catalog.find(item => item.id === selectedId);
   if (previous && markers.has(previous.id)) markers.get(previous.id).setIcon(markerIcon(previous));
   selectedId = camera?.id || "";
-  const archive = camera && archiveById.get(camera.id);
   byId("cam-role").hidden = !camera;
   if (camera) byId("cam-role").textContent = camera.kind === "freeway" ? "Freeway" : "Intersection";
   byId("cam-name").textContent = camera?.name || "No matching cameras";
@@ -70,17 +69,6 @@ function showCamera(camera, focusMap = false) {
   byId("cam-coords").textContent = camera ? camera.latitude.toFixed(5) + "° N · " + Math.abs(camera.longitude).toFixed(5) + "° W" : "";
   byId("selected-snapshot").dataset.snapshotCamera = selectedId;
   byId("mobile-camera-choice").dataset.snapshotCamera = selectedId;
-  const action = byId("cam-action");
-  action.hidden = !camera;
-  if (camera) action.href = camera.url;
-  const archiveAction = byId("cam-archive");
-  archiveAction.hidden = !archive;
-  if (archive) {
-    archiveAction.href = archive.role === "pilot" ? "#archive" : archive.sampleUrl;
-    archiveAction.textContent = archive.role === "pilot" ? "View pilot footage" : "Open recorded clip";
-    archiveAction.target = archive.role === "pilot" ? "_self" : "_blank";
-    archiveAction.rel = "noopener noreferrer";
-  }
   byId("mobile-camera").value = selectedId;
   for (const button of byId("camera-list").querySelectorAll("[data-camera]")) {
     button.setAttribute("aria-pressed", String(button.dataset.camera === selectedId));
@@ -215,10 +203,8 @@ async function loadCatalog() {
   } catch (error) {
     byId("catalog-date").textContent = "Unavailable";
     byId("directory-message").hidden = false;
-    byId("directory-message").textContent = "The directory could not load. Reload the page to try again, or open the official CHART directory.";
+    byId("directory-message").textContent = "The directory could not load. Reload the page to try again.";
     byId("cam-name").textContent = "Directory unavailable";
-    byId("cam-action").hidden = false;
-    byId("cam-action").textContent = "Open CHART directory";
     for (const id of ["camera-search", "camera-filter", "archive-only", "mobile-camera", "reset-map"]) byId(id).disabled = true;
     for (const button of document.querySelectorAll("[data-filter-mode]")) button.disabled = true;
   }
@@ -484,9 +470,6 @@ function showPilotResults() {
     const card = pilotCards.get(pilot.key);
     const directoryCamera = catalog.find(camera => camera.id === pilot.id);
     const name = directoryCamera?.name || pilot.key;
-    const source = card.querySelector(".pilot-source");
-    source.hidden = !directoryCamera?.url;
-    if (directoryCamera?.url) source.href = directoryCamera.url;
     card.querySelector(".pilot-name").textContent = name;
     card.querySelector(".pilot-kind").textContent = pilot.kind === "freeway" ? "Freeway" : "Intersection";
     const tracked = live && job.camera_keys.includes(pilot.key);

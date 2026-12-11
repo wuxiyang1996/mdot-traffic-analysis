@@ -83,7 +83,6 @@
               <div><h2 id="cam-name">Select a camera</h2><p id="cam-meta">Explore the map or camera directory.</p><p id="cam-coords" class="coordinates"></p><p data-snapshot-caption id="cam-status" class="camera-status"></p><p id="cam-analysis" class="camera-status" hidden></p></div>
             </div>
             <figure id="live-preview" hidden><img id="live-frame" alt="" hidden><figcaption id="live-caption"></figcaption></figure>
-            <div class="camera-actions"><a class="card-link" id="cam-action" href="https://chart.maryland.gov/TrafficCameras/GetTrafficCameras" target="_blank" rel="noopener noreferrer" hidden>Open camera on CHART</a><a class="card-link" id="cam-archive" hidden>View archive</a></div>
           </article>
           <article id="live-metrics" class="panel" aria-labelledby="live-title" hidden>
             <div class="section-head"><h2 id="live-title" class="eyebrow">Stream metrics</h2><span id="live-state" class="chip"></span></div>
@@ -97,7 +96,6 @@
             <div class="lane-body"><div><strong>675</strong><span>crossing events</span></div>
               <div class="spark" aria-label="L1 51, L2 89, L3 174, L4 223, L5 138 crossing events" role="img"><i style="--h:23%">1</i><i style="--h:40%">2</i><i style="--h:78%">3</i><i style="--h:100%">4</i><i style="--h:62%">5</i></div>
             </div>
-            <a class="card-link" href="#archive">Explore recorded results</a>
           </article>
         </div>
         <div class="attribution"><span>Camera locations · MDOT CHART</span><span id="workspace-summary"><span id="analysis-summary"><span id="analysis-status" role="status">Live analysis · Checking service status</span><span id="analysis-throughput"></span></span></span></div>
@@ -110,14 +108,12 @@
       </header>
       <p id="pilot-message" role="status">Loading camera results…</p>
       <div id="pilot-cards" class="pilot-cards"></div>
-      <a class="card-link pilot-archive-link" href="#archive">Open the December 3 I-95 archive</a>
       <template id="pilot-card-template">
         <article class="pilot-camera panel">
           <header><p class="eyebrow pilot-kind"></p><h2 class="pilot-name"></h2></header>
           <figure class="pilot-preview" hidden><img alt="" hidden><figcaption></figcaption></figure>
           <p class="pilot-camera-note" hidden></p>
           <div class="pilot-values"></div>
-          <a class="card-link pilot-source" target="_blank" rel="noopener noreferrer" hidden>Open camera on CHART</a>
         </article>
       </template>
     </section>
