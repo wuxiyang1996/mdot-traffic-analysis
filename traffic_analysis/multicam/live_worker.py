@@ -17,7 +17,7 @@ import numpy as np
 from ..chart_stream import CATALOG, fetch, select_camera, utc
 from .engine import CameraTracker
 from .live_source import LiveSource
-from .remote import GemmaClient, YoloClient, request_json
+from .remote import GemmaClient, RemoteServiceError, YoloClient, request_json
 
 
 SAMPLED_FPS = 4
@@ -40,7 +40,9 @@ def decode_segment(segment, camera):
     usable = False
     try:
         with av.open(io.BytesIO(segment['data']), format='mpegts') as reader:
-            for index, frame in enumerate(reader.decode(video=0)):
+            stream = reader.streams.video[0]
+            stream.codec_context.thread_count = 1
+            for index, frame in enumerate(reader.decode(stream)):
                 if (frame.width, frame.height) != (camera['width'], camera['height']):
                     raise SegmentError('Source dimensions changed; check the camera geometry')
                 if frame.pts is None or frame.time_base is None:
@@ -99,6 +101,7 @@ class LiveCamera:
         self.speed_sum = 0.
         self.speed_n = 0
         self.updated_at = self.preview_at = self.received_at = self.delay = self.error = None
+        self.last_failure = self.last_failure_at = None
 
     def retire(self, events):
         for event in events:
@@ -152,7 +155,8 @@ class LiveCamera:
                     updated_at=self.updated_at, received_at=self.received_at, processing_delay_s=self.delay,
                     preview_updated_at=self.preview_at, gaps=self.gaps, rejected_segments=self.rejected,
                     skipped_segments=source.get('skipped_segments', 0), source_status=source.get('status', 'starting'),
-                    last_received_at=source.get('last_received_at'), last_error=self.error)
+                    last_received_at=source.get('last_received_at'), last_error=self.error,
+                    last_failure=self.last_failure, last_failure_at=self.last_failure_at)
 
     def track_segment(self, frames, predictions, folder):
         """Stage crossings from all continuous stretches; never fit across a missing interval."""
@@ -222,10 +226,17 @@ class LiveCamera:
             try:
                 boxes = detector.predict_frames(batch)
                 if len(boxes) != len(batch):
-                    raise ValueError()
+                    raise RemoteServiceError('Response was missing one or more frame results')
                 predictions.extend(boxes)
+            except RemoteServiceError as exc:
+                # remote.py limits these messages to known contract, status and transport details.
+                raise SegmentError(f'YOLO: {exc}') from exc
+            except (cv2.error, ValueError) as exc:
+                raise SegmentError('YOLO: invalid frame input or local image encoding failed') from exc
+            except MemoryError as exc:
+                raise SegmentError('YOLO: container could not allocate memory for this batch') from exc
             except Exception as exc:
-                raise SegmentError('YOLO detection failed for this segment') from exc
+                raise SegmentError('YOLO: unexpected detector client failure') from exc
 
         with TemporaryDirectory(dir=out) as temporary:
             new_events = self.track_segment(frames, predictions, Path(temporary))
@@ -274,9 +285,20 @@ def run_live(cameras, seconds, out, settings, cancel, publish):
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     states = [LiveCamera(camera) for camera in cameras]
-    transport = partial(request_json, timeout=15, attempts=1)
-    detector = YoloClient(settings, transport=transport)
-    reviewer = GemmaClient(settings, transport=transport)
+
+    def request_timeout():
+        if cancel.is_set():
+            return 0
+        return 15 if deadline is None else min(15, deadline - time.monotonic())
+
+    def wait_retry(delay):
+        return (deadline is None or time.monotonic() + delay < deadline) and not cancel.wait(delay)
+
+    # Busy/gateway replies get one serial retry, allowing the documented 5 s model-busy delay.
+    # A long wait must not consume another camera's observation window.
+    detector = YoloClient(settings, transport=partial(request_json, timeout=request_timeout, attempts=2,
+                                                     max_retry_wait=5, wait_retry=wait_retry))
+    reviewer = GemmaClient(settings, transport=partial(request_json, timeout=request_timeout, attempts=1))
     stop_sources = threading.Event()
     last_publish = None
 
@@ -332,6 +354,7 @@ def run_live(cameras, seconds, out, settings, cancel, publish):
                     state.reset()
                     state.rejected += 1
                     state.error = str(exc)
+                    state.last_failure, state.last_failure_at = state.error, utc()
                     emit()
             if time.monotonic() - last_publish >= 1.:
                 emit()

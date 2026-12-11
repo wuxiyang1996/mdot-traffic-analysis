@@ -41,6 +41,26 @@ class Busy(ValueError):
     pass
 
 
+def live_round_action(job):
+    """Return the manual action supported by the latest persisted round."""
+    if (not job or job.get('mode') != 'live' or job.get('requested_seconds') != LIVE_ROUND_SECONDS
+            or not job.get('live_session')):
+        return None
+    result = job.get('result') or {}
+    if job.get('state') == 'completed' and result.get('phase') == 'complete':
+        return 'continue'
+    if (job.get('state') != 'failed' or result.get('frames') != 0
+            or result.get('phase') not in ('starting', 'live', 'complete') or result.get('analysis_performed')):
+        return None
+    cameras = result.get('cameras') or {}
+    keys = job.get('camera_keys') or []
+    if keys and all(key in cameras and cameras[key].get('sampled_frames') == 0
+                    and cameras[key].get('observed_seconds') == 0 and cameras[key].get('completed_segments') == 0
+                    and 'count' in cameras[key] and cameras[key]['count'] is None for key in keys):
+        return 'retry'
+    return None
+
+
 def authorize_site_token(header):
     """Validate management scope with Cerra; never trust client identity headers."""
     if not isinstance(header, str) or not header.startswith('Bearer '):
@@ -136,7 +156,7 @@ class Backend:
                 'gpu_memory_note': 'Host-service GPU metrics are not available inside this container',
                 'pilot_cameras': [{'key': c['key'], 'id': c['id'], 'kind': c['kind'], 'enabled': True}
                                   for c in self.active_cameras.values()],
-                'job': copy.deepcopy(self.job),
+                'job': copy.deepcopy(self.job), 'live_round_action': live_round_action(self.job),
             }
 
     def configure(self, fields):
@@ -246,19 +266,19 @@ class Backend:
         return copy.deepcopy(job)
 
     def continue_live(self, previous_job_id):
-        """Continue a completed operator-authorized round once, with the same cameras and models."""
+        """Advance a completed round or retry an unobserved failed round once per request ID."""
         with self.lock:
             job = self.job or {}
             session = job.get('live_session')
             if (not isinstance(previous_job_id, str) or not session or job.get('mode') != 'live'
                     or job.get('requested_seconds') != LIVE_ROUND_SECONDS):
                 raise Busy('No eligible two-minute live round is current')
-            if previous_job_id == session['previous_job_id'] and job['state'] in ('running', 'completed'):
+            if previous_job_id == session['previous_job_id'] and job['state'] in ('running', 'completed', 'failed'):
                 return copy.deepcopy(job)
             result = job.get('result') or {}
-            if (previous_job_id != job['id'] or job['state'] != 'completed'
-                    or result.get('phase') != 'complete'):
-                raise Busy('Only the current completed two-minute live round can continue')
+            action = live_round_action(job)
+            if previous_job_id != job['id'] or action is None:
+                raise Busy('This two-minute round cannot continue or retry')
             settings = self.live_settings
             if settings is not None:
                 settings = replace(settings)
@@ -282,11 +302,14 @@ class Backend:
                     raise NotReady('Restore the original model endpoint configuration to continue')
             keys = job['camera_keys']
             prior_counts = dict(session['prior_counts'])
-            for key in keys:
-                measured = result.get('cameras', {}).get(key, {}).get('count')
-                if type(measured) is int and measured >= 0:
-                    prior_counts[key] = (prior_counts.get(key) or 0) + measured
-            next_session = {'id': session['id'], 'round': session['round'] + 1,
+            round_number = session['round']
+            if action == 'continue':
+                round_number += 1
+                for key in keys:
+                    measured = result.get('cameras', {}).get(key, {}).get('count')
+                    if type(measured) is int and measured >= 0:
+                        prior_counts[key] = (prior_counts.get(key) or 0) + measured
+            next_session = {'id': session['id'], 'round': round_number,
                             'previous_job_id': job['id'], 'prior_counts': prior_counts}
             return self._launch('live', keys, LIVE_ROUND_SECONDS, settings, next_session)
 
@@ -324,11 +347,10 @@ class Backend:
             safe = str(exc) if isinstance(exc, (RemoteServiceError, NotReady)) else 'Capture or processing failed; no complete result is available'
             outcome = {'state': 'failed', 'error': safe, 'error_type': type(exc).__name__}
         with self.lock:
-            if mode == 'live' and outcome['state'] == 'completed':
-                if cancel.is_set():
-                    outcome = {'state': 'cancelled'}
-                elif not (job.get('result') or {}).get('frames'):
-                    outcome = {'state': 'failed', 'error': 'No usable segment was analyzed during monitoring'}
+            if mode == 'live' and cancel.is_set():
+                outcome = {'state': 'cancelled'}
+            elif mode == 'live' and outcome['state'] == 'completed' and not (job.get('result') or {}).get('frames'):
+                outcome = {'state': 'failed', 'error': 'No usable segment was analyzed during monitoring'}
             job.update(outcome, finished_at=utc())
             save_json(out / 'state.json', job)
 

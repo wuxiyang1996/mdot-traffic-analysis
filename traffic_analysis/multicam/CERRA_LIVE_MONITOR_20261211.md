@@ -62,3 +62,24 @@ Coverage is partial on the shared host. Counts include only observed events, and
 Anonymous Chromium displayed four separate live metric cards and four analyzed JPEG frames during the deployed round. After completion the desktop and mobile views both displayed an enabled **Continue for 2 minutes** button and stayed paused through the next status poll. The deployed route returned HTTP 409 for an out-of-date round ID. The production round was left paused.
 
 A local Chromium click through the real HTTP handler and job backend, with deterministic inference results, started round 2 once and displayed both round and cumulative counts. All 59 pipeline, backend and operator tests passed, including simultaneous continuation requests and restart recovery.
+
+## Round 4 recovery
+
+The original attempt received one HLS segment per camera and finished with zero analyzed frames. The four CHART sources continued to advance when checked from the workspace. During the outage the CERRA runtime logged repeated TLS handshake errors on outbound requests, and the last successful directory snapshots expired. The detector answered a separate keyed request from the workspace. The original detector error did not record the underlying network or service response.
+
+At 14:44:37 EST a browser started a two-minute retry of round 4 on deployment `04fa68b5-4677-4a0e-b9af-2a3fb1130a57`. The new attempt `job-410584d8-501d-40a2-85db-c9ea1363dfca` retained the prior per-camera counts of 117, 114, 21 and 17. The retry restored the session’s original model and batch settings for YOLO11s and Gemma 4 12B Q4.
+
+The retry finished at 14:46:37 EST after 120.04 wall seconds. The four cameras contributed **412 sampled frames (205.93/min)** and Gemma completed **76 crop reviews (37.99/min)**. Counts refer to tracked events during the observed video intervals.
+
+| Camera | Events in retry | Session total | Observed video seconds | Analyzed / skipped / rejected segments |
+|---|---:|---:|---:|---:|
+| I-95 at I-195 | 39 | 156 | 24.74 | 5 / 16 / 1 |
+| I-495 at MD 190 | 37 | 151 | 27.13 | 6 / 15 / 1 |
+| MD 193 at MD 586 | 8 | 29 | 25.94 | 6 / 14 / 0 |
+| MD 355 at Cedar Lane | 5 | 22 | 13.79 | 5 / 14 / 1 |
+
+The observer saw 22 camera updates. Median receipt-to-count delay was 5.28 s and P95 was 7.73 s. At 14:46:25 EST, YOLO requests for three cameras failed during the TLS handshake. At the same time, camera acquisition stopped advancing. The container logged `curl 35 (TLS wrong version number)` for CHART master playlists at `strmr5.sha.maryland.gov`. At round end, two readers were reconnecting and two were stalled. The worker preserved the measured events and stopped. Vehicle accuracy and shared host GPU memory usage were unmeasured.
+
+For CERRA operations, the affected site is `test.sites.cerra.cloud`, deployment `04fa68b5-4677-4a0e-b9af-2a3fb1130a57`. The corresponding proxy log window is **2026-12-11 19:46:16–19:46:37 UTC**, with HTTPS destinations `strmr5.sha.maryland.gov:443` and `yolo.cerra.cloud:443`. The application logs identify the failed handshake. Determining which gateway or upstream returned the incompatible response requires operator-side diagnostics.
+
+The subsequent source update keeps polling the live playlist between requests for video. In a separate I-95 capture check, the reader fetched sequence 1939 and followed playlist progress through 1943 during a 21-second pause. It downloaded sequence 1944 in 0.52 s once requested, recorded four skipped sequences and reset tracking across the gap. Only the two consumed segments were downloaded. This check exercised acquisition from the workspace. The two-minute throughput figures above describe the deployed recovery run before this acquisition change.

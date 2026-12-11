@@ -62,13 +62,19 @@ python webcam_site/configure_container.py --stop-live
 Each start command returns a job ID and the public status URL. When a two-minute
 round completes, capture pauses. A visitor can click **Continue for 2 minutes**
 on [Pilot results](https://test.sites.cerra.cloud/#pilot) or the workspace map
-to start the next round. The browser sends a same-origin JSON
-`POST /api/live/continue` with only `{"job_id":"<completed-round-id>"}`.
-The public route requires no token. It accepts the ID of the latest completed
-120-second round in an operator-started session and starts exactly one more
-120-second round on the same cameras. Each completed continuation can be
-continued in turn. A stale or repeated click cannot queue or overlap another
-round. During the pause, capture and inference stop and the counts hold.
+to start the next round. If the worker reported zero validated frames, zero
+analyzed segments, zero observed time and no count for every selected camera
+before the round failed, **Retry for 2 minutes** repeats the same round. A
+retry gets a new attempt ID and preserves the session ID, round number,
+camera roster, model settings and prior counts. Counts from a later successful
+attempt enter the next round’s totals once.
+
+Both buttons send a same-origin JSON `POST /api/live/continue` containing only
+`{"job_id":"<current-attempt-id>"}`. The public status response exposes
+`live_round_action` as `continue`, `retry` or `null`. The server independently
+checks the current job under its run lock. Replaying a request for the preceding
+attempt returns its existing successor. No round starts automatically. Cancelled,
+interrupted and partially observed failed attempts require an operator.
 
 Each round has its own tracking state, coverage, flow, speed, vehicle classes,
 throughput and delay. The session also displays cumulative vehicle counts for
@@ -78,7 +84,7 @@ time and unobserved traffic between rounds contribute nothing to those totals.
 The selected cameras
 acquire HLS independently. The CPU worker samples at 4 FPS of source video,
 rotates between cameras and serializes requests to the shared model host.
-When analysis falls behind, a camera keeps its newest complete segment.
+After delivering a segment, a reader follows the live playlist and defers media downloads until the worker asks for another segment. The worker can poll the remaining cameras while a download is pending. An advancing playlist has the status `following_playlist` between downloads. The last receipt timestamp changes only when new media bytes arrive.
 After a gap the worker resets tracking and keeps previously counted vehicles.
 A forward jump longer than 0.55 seconds splits the sampled trajectory, including
 when both sides belong to the same HLS segment.
@@ -130,8 +136,8 @@ control plane for this exact site. Cerra's content gateway removes caller-suppli
 authentication headers, so the HTTPS request uses the JSON envelope
 `{"auth":{"site_token":"<private token>"},"payload":{...}}`. The helper constructs
 this envelope in memory. Operators use these routes to configure services and
-start sessions. Public visitors can continue a completed two-minute round
-through the narrowly scoped browser action described above. The Gemma API key
+start sessions. Public visitors can continue a completed two-minute round or
+retry an eligible zero-frame failure through the browser action described above. The Gemma API key
 and Cerra site deploy token are separate credentials.
 
 | Route | Purpose |
@@ -161,7 +167,7 @@ Gemma uses `https://gemma.cerra.cloud/v1`. The production alias `gemma4-12b`
 serves Q4_K_M. The same key works with `gemma4-12b-bf16`. A model switch incurs
 a reload on the shared card. Model URLs must use HTTPS on a Cerra domain.
 The client rejects redirects to prevent credential forwarding. Every model operation uses the same inference lock. Bounded jobs handle HTTP 429, 502, 503 and 504 with at most three attempts and
-honor supported `Retry-After` delays. Live monitoring limits each model call to one attempt and continues with new footage after a failure. The operator tool can retry a transient
+honor supported `Retry-After` delays. During live monitoring, YOLO can retry once for HTTP 429, 502, 503 or 504 when the wait is at most five seconds and fits inside the round. A daily quota error ends the request immediately. Gemma makes one attempt per crop. The operator tool can retry a transient
 failure while polling job status. Creating a job sends one POST. Authorization
 errors and long/unknown retry delays fail rather than creating a retry storm.
 

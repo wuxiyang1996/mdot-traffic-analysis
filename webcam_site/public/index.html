@@ -11,7 +11,6 @@
   <link rel="stylesheet" href="style.css">
   <script src="vendor/leaflet.js" defer></script>
   <script src="vendor/markercluster.js" defer></script>
-  <script src="cameras.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -35,6 +34,7 @@
           <div class="capture">Camera locations · <time id="catalog-date">Loading</time></div>
           <div id="workspace-round"><div id="round-controls" hidden>
             <p id="round-label" role="status"></p>
+            <p id="round-error" hidden></p>
             <button id="continue-live" type="button" hidden disabled>Continue for 2 minutes</button>
             <p id="continue-feedback" role="status" hidden></p>
           </div></div>
@@ -47,7 +47,6 @@
           </div>
           <label class="sr" for="camera-filter" id="filter-label">Region</label>
           <select id="camera-filter" aria-labelledby="filter-label"><option value="all">All regions</option></select>
-          <label class="archive-toggle"><input id="archive-only" type="checkbox">With archived footage <span id="archive-count">—</span></label>
           <button id="clear-filters" class="text-button" type="button" hidden>Clear filters</button>
         </div>
         <div class="catalog"><div class="rail-heading"><h2>Active pilot cameras</h2><span id="directory-count" class="counter" aria-live="polite">—</span></div>
@@ -71,7 +70,6 @@
           <div id="camera-map" role="region" aria-label="Map of CHART camera locations. Use the camera list for keyboard selection."></div>
           <div class="map-heading"><span class="map-key" aria-hidden="true"></span> Camera locations <span class="map-preview">Map preview</span></div>
           <button id="reset-map" class="map-reset" type="button">Fit cameras</button>
-          <div class="map-notes"><span class="legend-dot"></span> Pilot camera <span class="legend-dot study"></span> With archived footage</div>
           <p id="map-warning" role="status" hidden></p>
         </div>
         <div class="map-cards">
@@ -89,13 +87,7 @@
             <p class="live-count"><strong id="live-count">—</strong> <span id="live-noun"></span></p>
             <p id="live-session-count" hidden></p>
             <p id="live-coverage"></p><p id="live-gaps"></p><p id="live-flow" hidden></p><p id="live-types" hidden></p><p id="live-speed" hidden></p>
-            <p id="live-timing"></p>
-          </article>
-          <article id="archived-card" class="lane-card panel">
-            <div class="section-head"><p class="eyebrow">Archived I-95 pilot</p><span class="chip">Dec 3, 2026</span></div>
-            <div class="lane-body"><div><strong>675</strong><span>crossing events</span></div>
-              <div class="spark" aria-label="L1 51, L2 89, L3 174, L4 223, L5 138 crossing events" role="img"><i style="--h:23%">1</i><i style="--h:40%">2</i><i style="--h:78%">3</i><i style="--h:100%">4</i><i style="--h:62%">5</i></div>
-            </div>
+            <p id="live-source" hidden></p><p id="live-timing"></p>
           </article>
         </div>
         <div class="attribution"><span>Camera locations · MDOT CHART</span><span id="workspace-summary"><span id="analysis-summary"><span id="analysis-status" role="status">Live analysis · Checking service status</span><span id="analysis-throughput"></span></span></span></div>

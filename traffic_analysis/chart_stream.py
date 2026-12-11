@@ -2,11 +2,13 @@
 import argparse
 import hashlib
 import json
+import logging
+import re
 import subprocess
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 
 CATALOG = 'https://chartexp1.sha.maryland.gov/CHARTExportClientService/getCameraMapDataJSON.do'
 
@@ -15,11 +17,42 @@ def utc():
     return datetime.now(timezone.utc).isoformat()
 
 
+def run_chart_curl(url, command, timeout):
+    """Log only the public host, request stage and transport result on fetch failures."""
+    try:
+        return subprocess.check_output(command, timeout=timeout, stderr=subprocess.PIPE)
+    except (subprocess.SubprocessError, OSError) as exc:
+        target = urlsplit(url)
+        if url == CATALOG:
+            stage = 'camera catalog'
+        elif target.path.endswith('/playlist.m3u8'):
+            stage = 'master playlist'
+        elif target.path.endswith('.m3u8'):
+            stage = 'media playlist'
+        else:
+            stage = 'media segment'
+        if isinstance(exc, subprocess.CalledProcessError):
+            reason = f'curl {exc.returncode}'
+            stderr = exc.stderr or b''
+            if exc.returncode == 35 and b'wrong version number' in stderr.lower():
+                reason += ' (TLS wrong version number)'
+            if exc.returncode == 22:
+                http = re.search(rb'returned error: (\d{3})', stderr)
+                if http:
+                    reason += ' (HTTP ' + http[1].decode() + ')'
+        elif isinstance(exc, subprocess.TimeoutExpired):
+            reason = 'transport deadline exceeded'
+        else:
+            reason = f'OS error {exc.errno}'
+        logging.warning('CHART %s at %s failed: %s', stage, target.hostname, reason)
+        raise
+
+
 def fetch(url, max_time=15, retry_max_time=20):
-    return subprocess.check_output(['curl', '--fail', '--silent', '--show-error', '--location',
-                                    '--connect-timeout', '5', '--max-time', str(max_time),
-                                    '--retry', '2', '--retry-delay', '1', '--retry-max-time', str(retry_max_time), url],
-                                   timeout=max_time+retry_max_time+5)
+    return run_chart_curl(url, ['curl', '--fail', '--silent', '--show-error', '--location',
+                                '--connect-timeout', '5', '--max-time', str(max_time),
+                                '--retry', '2', '--retry-delay', '1', '--retry-max-time', str(retry_max_time), url],
+                          timeout=max_time+retry_max_time+5)
 
 
 def select_camera(cameras, query):

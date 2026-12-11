@@ -63,5 +63,13 @@ class CaptureTests(unittest.TestCase):
         self.assertEqual([s['sequence'] for s in receipt['segments']],[7])
         self.assertEqual(preserved,b'\x47first')
 
+    def test_curl_failure_identifies_stage_and_tls_error_without_url_parameters(self):
+        failure = subprocess.CalledProcessError(35, ['curl'], stderr=b'OpenSSL: wrong version number')
+        with patch.object(subprocess, 'check_output', side_effect=failure), self.assertLogs(level='WARNING') as logs:
+            with self.assertRaises(subprocess.CalledProcessError):
+                chart_stream.fetch('https://media.maryland.gov/session/index.m3u8?token=private')
+        self.assertIn('media playlist at media.maryland.gov failed: curl 35 (TLS wrong version number)', logs.output[0])
+        self.assertNotIn('private', logs.output[0])
+
 
 if __name__=='__main__':unittest.main()

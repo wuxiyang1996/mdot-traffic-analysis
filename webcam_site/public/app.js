@@ -4,8 +4,7 @@ const byId = id => document.getElementById(id);
 const pages = ["workspace", "pilot", "archive", "sources"];
 const pilotCards = new Map();
 const pageLinks = [...document.querySelectorAll("[data-page]")];
-const archiveById = new Map(cameras.map(camera => [camera.cameraId, camera]));
-let catalog = [], filtered = [], selectedId = cameras[0].cameraId;
+let catalog = [], filtered = [], selectedId = "";
 let filterMode = "region", visibleRows = 40, map, clusters;
 let backendStatus = null;
 let statusUnavailable = false, statusTimer, statusPending = false;
@@ -15,13 +14,15 @@ const directorySnapshots = new Map();
 let directorySnapshotTimer;
 const snapshotTime = new Intl.DateTimeFormat("en-US", {timeZone: "America/New_York",
   hour: "numeric", minute: "2-digit", second: "2-digit", timeZoneName: "short"});
+const receiptDateTime = new Intl.DateTimeFormat("en-US", {timeZone: "America/New_York",
+  month: "short", day: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit", timeZoneName: "short"});
 const cameraSVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="12" height="12" rx="2"/><path d="m15 10 6-3v10l-6-3"/></svg>';
 
 function duration(seconds) {
   return Math.floor(seconds / 60) + "m " + String(seconds % 60).padStart(2, "0") + "s";
 }
-function markerIcon(camera, selected = false) {
-  return L.divIcon({className: "camera-pin" + (archiveById.has(camera.id) ? " study-pin" : "") + (selected ? " selected-pin" : ""),
+function markerIcon(selected = false) {
+  return L.divIcon({className: "camera-pin" + (selected ? " selected-pin" : ""),
     html: '<span></span>', iconSize: [16, 16], iconAnchor: [8, 8]});
 }
 function fitCameras() {
@@ -60,7 +61,7 @@ function initializeMap() {
 }
 function showCamera(camera, focusMap = false) {
   const previous = catalog.find(item => item.id === selectedId);
-  if (previous && markers.has(previous.id)) markers.get(previous.id).setIcon(markerIcon(previous));
+  if (previous && markers.has(previous.id)) markers.get(previous.id).setIcon(markerIcon());
   selectedId = camera?.id || "";
   byId("cam-role").hidden = !camera;
   if (camera) byId("cam-role").textContent = camera.kind === "freeway" ? "Freeway" : "Intersection";
@@ -75,7 +76,7 @@ function showCamera(camera, focusMap = false) {
   }
   const marker = markers.get(selectedId);
   if (marker) {
-    marker.setIcon(markerIcon(camera, true));
+    marker.setIcon(markerIcon(true));
     marker.setZIndexOffset(1000);
     if (focusMap) clusters.zoomToShowLayer(marker, () => {marker.openTooltip();});
   }
@@ -136,12 +137,11 @@ function setFilterMode(mode) {
 function applyFilters() {
   const query = byId("camera-search").value.toLowerCase().trim();
   const value = byId("camera-filter").value;
-  const archiveOnly = byId("archive-only").checked;
-  filtered = catalog.filter(camera => (!archiveOnly || archiveById.has(camera.id)) &&
+  filtered = catalog.filter(camera =>
     (value === "all" || (filterMode === "region" ? camera.regions.includes(value) : camera.route === value)) &&
     (!query || (camera.name + " " + camera.route + " " + camera.regions.join(" ")).toLowerCase().includes(query)));
   visibleRows = 40;
-  byId("clear-filters").hidden = !query && value === "all" && !archiveOnly;
+  byId("clear-filters").hidden = !query && value === "all";
   byId("directory-count").textContent = filtered.length;
   byId("n-cameras").textContent = filtered.length;
   byId("n-regions").textContent = new Set(filtered.flatMap(camera => camera.regions)).size;
@@ -157,7 +157,7 @@ function applyFilters() {
     clusters.clearLayers(); markers.clear();
     for (const camera of filtered) {
       const label = document.createElement("span"); label.textContent = camera.name;
-      const marker = L.marker([camera.latitude, camera.longitude], {icon: markerIcon(camera), keyboard: false, title: camera.name}).bindTooltip(label);
+      const marker = L.marker([camera.latitude, camera.longitude], {icon: markerIcon(), keyboard: false, title: camera.name}).bindTooltip(label);
       marker.on("click", () => {
         const index = filtered.findIndex(item => item.id === camera.id);
         if (index >= visibleRows) {visibleRows = index + 1; renderList();}
@@ -195,7 +195,6 @@ async function loadCatalog() {
     const snapshot = await response.json();
     if (!Array.isArray(snapshot.cameras) || !snapshot.cameras.every(camera => ["freeway", "intersection"].includes(camera.kind))) throw new Error("Invalid pilot catalog");
     catalog = snapshot.cameras;
-    byId("archive-count").textContent = catalog.filter(camera => archiveById.has(camera.id)).length;
     const date = new Date(snapshot.fetchedAt);
     byId("catalog-date").textContent = date.toLocaleDateString("en-US", {month: "short", day: "numeric", year: "numeric", timeZone: "America/New_York"});
     byId("catalog-date").dateTime = snapshot.fetchedAt;
@@ -205,7 +204,7 @@ async function loadCatalog() {
     byId("directory-message").hidden = false;
     byId("directory-message").textContent = "The directory could not load. Reload the page to try again.";
     byId("cam-name").textContent = "Directory unavailable";
-    for (const id of ["camera-search", "camera-filter", "archive-only", "mobile-camera", "reset-map"]) byId(id).disabled = true;
+    for (const id of ["camera-search", "camera-filter", "mobile-camera", "reset-map"]) byId(id).disabled = true;
     for (const button of document.querySelectorAll("[data-filter-mode]")) button.disabled = true;
   }
 }
@@ -213,9 +212,8 @@ for (const button of document.querySelectorAll("[data-filter-mode]")) button.add
 let searchTimer;
 byId("camera-search").addEventListener("input", () => {clearTimeout(searchTimer); searchTimer = setTimeout(applyFilters, 140);});
 byId("camera-filter").addEventListener("change", applyFilters);
-byId("archive-only").addEventListener("change", applyFilters);
 byId("clear-filters").addEventListener("click", () => {
-  byId("camera-search").value = ""; byId("camera-filter").value = "all"; byId("archive-only").checked = false; applyFilters();
+  byId("camera-search").value = ""; byId("camera-filter").value = "all"; applyFilters();
 });
 byId("mobile-camera").addEventListener("change", event => showCamera(catalog.find(camera => camera.id === event.target.value), true));
 byId("reset-map").addEventListener("click", fitCameras);
@@ -255,8 +253,11 @@ function displayDirectorySnapshot(target, entry) {
   }
   image.hidden = !ready;
   target.querySelector("[data-snapshot-placeholder]").hidden = Boolean(ready);
-  target.querySelector("[data-snapshot-caption]").textContent = ready ? entry.caption
-    : !target.dataset.snapshotCamera ? "" : entry?.unavailable ? "Live snapshot unavailable" : "Waiting for live snapshot";
+  const caption = target.querySelector("[data-snapshot-caption]");
+  if (ready) caption.textContent = entry.caption;
+  else if (!target.dataset.snapshotCamera) caption.textContent = "";
+  else if (Number.isFinite(entry?.lastReceipt)) caption.textContent = "Live snapshot unavailable · Last received " + receiptDateTime.format(entry.lastReceipt);
+  else caption.textContent = entry?.unavailable ? "Live snapshot unavailable" : "Waiting for live snapshot";
 }
 
 async function fetchDirectorySnapshot(entry) {
@@ -268,8 +269,9 @@ async function fetchDirectorySnapshot(entry) {
     if (!response.ok) throw new Error("Snapshot unavailable");
     const snapshot = await response.json();
     retrySeconds = Number(snapshot.retry_after_s) || 5;
+    const timestamp = Date.parse(snapshot.received_at);
+    if (Number.isFinite(timestamp)) entry.lastReceipt = timestamp;
     if (snapshot.status === "ready") {
-      const timestamp = Date.parse(snapshot.received_at);
       if (!Number.isFinite(timestamp) || !Number.isFinite(snapshot.age_s) || snapshot.age_s >= 45) {
         throw new Error("Expired snapshot");
       }
@@ -351,6 +353,13 @@ function showLivePreview(job, key, camera, preview = byId("live-preview"), name 
   image.src = url;
 }
 
+function finalCoverageIssue(camera) {
+  if (camera?.source_status === "stalled") return "Feed stalled at round end";
+  if (camera?.source_status === "reconnecting") return "Feed reconnecting at round end";
+  if (camera?.last_error && (camera.last_error === camera.last_failure || camera.last_error.startsWith("YOLO"))) return "Segment processing failed at round end";
+  return "";
+}
+
 function showLiveMetrics(job, camera, key, kind, prefix = "") {
   const field = id => byId(prefix + id);
   const hasCount = Number.isInteger(camera?.count);
@@ -359,6 +368,8 @@ function showLiveMetrics(job, camera, key, kind, prefix = "") {
   const sourceAge = secondsSince(camera?.received_at);
   const terminal = {completed: "Monitoring finished", failed: "Monitoring failed", cancelled: "Monitoring stopped", interrupted: "Monitoring interrupted"};
   let state = terminal[job.state] || "Monitoring";
+  const finalIssue = job.state === "completed" ? finalCoverageIssue(camera) : "";
+  if (finalIssue) state = finalIssue;
   if (job.state === "running") {
     if (statusUnavailable) state = "Status unavailable";
     else if (camera?.source_status === "reconnecting") state = "Source reconnecting";
@@ -392,7 +403,7 @@ function showLiveMetrics(job, camera, key, kind, prefix = "") {
   const span = Number.isFinite(elapsed) ? " over " + duration(Math.floor(elapsed)) + " of monitoring" : "";
   field("live-coverage").textContent = hasCount && Number.isFinite(coverage)
     ? coverage.toFixed(1) + " s of video analyzed" + span + " · " + segments + (segments === 1 ? " segment" : " segments")
-    : "No video analyzed yet";
+    : job.state === "running" ? "No video analyzed yet" : "No validated footage in this round";
   if (isolatedFrames) {
     const n = camera.sampled_frames;
     field("live-coverage").textContent = n + (n === 1 ? " isolated frame analyzed" : " isolated frames analyzed") + " · 0 s of continuous footage. Counting needs consecutive frames.";
@@ -413,11 +424,15 @@ function showLiveMetrics(job, camera, key, kind, prefix = "") {
   const timing = [];
   if (age !== null) timing.push((hasCount ? "Counts updated " : "Analysis updated ") + ageText(age));
   if (Number.isFinite(camera?.processing_delay_s)) timing.push(camera.processing_delay_s.toFixed(1) + (hasCount ? " s from HLS receipt to count" : " s from HLS receipt to result"));
-  if (!hasCount && camera?.last_received_at) {
-    const received = secondsSince(camera.last_received_at);
-    if (received !== null) timing.push("Last HLS segment received " + ageText(received));
+  const source = [];
+  if (camera?.last_error) source.push(camera.last_error);
+  if (camera && (!hasCount || camera.last_error || finalIssue || state === "Delayed results")) {
+    const received = Date.parse(camera.last_received_at);
+    if (Number.isFinite(received)) source.push("Round’s last stream receipt · " + snapshotTime.format(received) + " (" + ageText(secondsSince(camera.last_received_at)) + ")");
+    else source.push("No stream segment received in this round");
   }
-  if (camera?.last_error) timing.push(camera.last_error);
+  field("live-source").textContent = source.join(" · ");
+  field("live-source").hidden = !source.length;
   field("live-timing").textContent = timing.join(" · ");
   field("live-timing").hidden = !timing.length;
 }
@@ -495,7 +510,6 @@ function showAnalysisStatus() {
   const job = backendStatus?.job;
   const liveCamera = job?.mode === "live" && backendStatus.pilot_cameras?.find(camera => camera.id === selectedId && job.camera_keys.includes(camera.key));
   byId("live-metrics").hidden = !liveCamera;
-  byId("archived-card").hidden = !!liveCamera;
   byId("camera-selection").classList.toggle("monitoring", !!liveCamera);
   if (liveCamera) {
     const camera = job.result?.cameras?.[liveCamera.key];
@@ -538,22 +552,30 @@ function showRoundControls() {
   byId("round-controls").hidden = !round;
   if (!round) return;
   const states = {running: "2 minutes of monitoring", completed: "Complete · Monitoring paused", cancelled: "Stopped", failed: "Failed", interrupted: "Interrupted"};
+  if (job.state === "completed" && Object.values(job.result?.cameras || {}).some(finalCoverageIssue)) {
+    states.completed = "Complete · Partial coverage · Monitoring paused";
+  }
   byId("round-label").textContent = "Round " + round + " · " + (states[job.state] || "Checking status");
+  const error = byId("round-error");
+  error.textContent = job.state === "failed" ? job.error || "This round failed." : "";
+  error.hidden = !error.textContent;
   const button = byId("continue-live");
-  button.hidden = job.state !== "completed";
+  const action = backendStatus.live_round_action;
+  button.hidden = !["continue", "retry"].includes(action);
+  button.textContent = action === "retry" ? "Retry for 2 minutes" : "Continue for 2 minutes";
   button.disabled = button.hidden || statusUnavailable || continuingJob === job.id;
   const feedback = byId("continue-feedback");
   let message = "";
   if (statusUnavailable) message = "Waiting for monitoring status.";
-  else if (continuingJob === job.id) message = "Starting the next round…";
-  else if (continuationErrorJob === job.id) message = "Could not confirm the next round. Try again.";
+  else if (continuingJob === job.id) message = action === "retry" ? "Retrying this round…" : "Starting the next round…";
+  else if (continuationErrorJob === job.id) message = "Could not confirm the request. Try again.";
   feedback.textContent = message;
   feedback.hidden = !message;
 }
 
 byId("continue-live").addEventListener("click", async () => {
   const job = backendStatus?.job;
-  if (statusUnavailable || job?.mode !== "live" || job.state !== "completed" ||
+  if (statusUnavailable || job?.mode !== "live" || !["continue", "retry"].includes(backendStatus.live_round_action) ||
       job.requested_seconds !== 120 || !job.live_session?.round || continuingJob === job.id) return;
   continuingJob = job.id;
   continuationErrorJob = null;

@@ -117,7 +117,7 @@ class SnapshotsTests(unittest.TestCase):
         self.assertEqual(meta['status'], 'stale')
         self.assertEqual(meta['received_at'], received)
         self.media = self.segments[1]
-        self.now += RETRY_S
+        self.now += meta['retry_after_s']
         current, meta = self.wait('west')
         self.assertTrue(current)
         self.assertEqual(meta['status'], 'ready')
@@ -135,6 +135,54 @@ class SnapshotsTests(unittest.TestCase):
         for _ in range(20):
             self.snapshots.get('east')
         self.assertEqual(calls, sum(self.calls.values()))
+
+    def test_consecutive_failures_back_off_per_camera_and_new_media_resets_delay(self):
+        self.media = b'bad'
+        for delay in (5, 10, 20, 20):
+            data, meta = self.wait('east')
+            self.assertIsNone(data)
+            self.assertEqual(meta['retry_after_s'], delay)
+            self.now += delay - 1
+            calls = sum(self.calls.values())
+            for _ in range(20):
+                self.snapshots.get('east')
+            self.assertEqual(calls, sum(self.calls.values()))
+            self.now += 1
+        _, first_failure = self.wait('west')
+        self.assertEqual(first_failure['retry_after_s'], RETRY_S)
+        self.media = self.segments[1]
+        fresh, meta = self.wait('east')
+        self.assertTrue(fresh)
+        self.assertEqual(meta['status'], 'ready')
+        self.media = b'bad'
+        self.now += REFRESH_S
+        _, failed = self.wait('east')
+        self.assertEqual(failed['retry_after_s'], RETRY_S)
+        self.assertEqual(failed['received_at'], meta['received_at'])
+
+    def test_failed_catalog_refresh_retains_origin_for_new_footage(self):
+        _, old = self.wait('west')
+        self.media = self.segments[1]
+        self.now += 301
+
+        def catalog_down(url, limit):
+            if url == CATALOG:
+                raise OSError('Catalog TLS unavailable')
+            return self.fetch(url, limit)
+
+        self.snapshots.fetch = catalog_down
+        current, meta = self.wait('west')
+        self.assertIsNotNone(current)
+        self.assertEqual(meta['status'], 'ready')
+        self.assertNotEqual(meta['received_at'], old['received_at'])
+        self.assertGreater(meta['source_pts_s'], old['source_pts_s'])
+        self.assertEqual(self.snapshots.catalog_until, self.now + RETRY_S)
+
+        # A successful catalog that removes the camera supersedes the old address.
+        self.now += REFRESH_S + 1
+        self.snapshots.fetch = lambda url, limit: b'{"data":[]}' if url == CATALOG else self.fetch(url, limit)
+        with self.assertRaises(KeyError):
+            self.snapshots._master_url('west')
 
 
 if __name__ == '__main__':

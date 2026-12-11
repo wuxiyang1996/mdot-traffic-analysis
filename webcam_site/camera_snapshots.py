@@ -5,7 +5,6 @@ import hashlib
 import io
 import json
 import math
-import subprocess
 import threading
 import time
 from urllib.parse import urljoin, urlsplit
@@ -13,7 +12,7 @@ from urllib.parse import urljoin, urlsplit
 import av
 import cv2
 
-from traffic_analysis.chart_stream import CATALOG, segments, utc
+from traffic_analysis.chart_stream import CATALOG, run_chart_curl, segments, utc
 
 
 REFRESH_S = 20
@@ -27,7 +26,7 @@ def read_chart(url, limit):
     if (target.scheme != 'https' or not (target.hostname or '').endswith('.maryland.gov')
             or target.username or target.password or target.port not in (None, 443)):
         raise ValueError('Invalid CHART source')
-    return subprocess.check_output([
+    return run_chart_curl(url, [
         'curl', '--fail', '--silent', '--show-error', '--proto', '=https', '--max-time', '5',
         '--connect-timeout', '3', '--max-filesize', str(limit), url,
     ], timeout=6)
@@ -62,8 +61,12 @@ class Snapshot:
     source_pts_s: float | None = None
     digests: deque = field(default_factory=lambda: deque(maxlen=8))
     refreshing: bool = False
-    failed: bool = False
+    failure_delay_s: int = 0
     retry_at: float = 0.
+
+    def retry_failed_refresh(self, now):
+        self.failure_delay_s = min(REFRESH_S, max(RETRY_S, self.failure_delay_s * 2))
+        self.retry_at = now + self.failure_delay_s
 
 
 class CameraSnapshots:
@@ -90,10 +93,13 @@ class CameraSnapshots:
                     self.masters = {r['id']: f"https://{r['cctvIp']}/rtplive/{r['id']}/playlist.m3u8"
                                     for r in rows if r['id'] in wanted}
                 except Exception:
-                    self.masters = {}
                     self.catalog_until = self.clock() + RETRY_S
-                    raise
-                self.catalog_until = self.clock() + 300
+                    # A catalog outage need not stop an already resolved HLS host.
+                    # Only reuse its address. The segment must still arrive fresh.
+                    if self.ids[key] not in self.masters:
+                        raise
+                else:
+                    self.catalog_until = self.clock() + 300
             return self.masters[self.ids[key]]
 
     def _segment(self, key):
@@ -131,11 +137,10 @@ class CameraSnapshots:
                 entry.received, entry.received_at = received, received_at
                 entry.digests.append(digest)
                 entry.retry_at = received + REFRESH_S
-                entry.failed = False
+                entry.failure_delay_s = 0
         except Exception:
             with self.lock:
-                entry.failed = True
-                entry.retry_at = self.clock() + RETRY_S
+                entry.retry_failed_refresh(self.clock())
         finally:
             with self.lock:
                 entry.refreshing = False
@@ -151,14 +156,13 @@ class CameraSnapshots:
                     threading.Thread(target=self._refresh, args=(key,), daemon=True).start()
                 except RuntimeError:
                     entry.refreshing = False
-                    entry.failed = True
-                    entry.retry_at = now + RETRY_S
+                    entry.retry_failed_refresh(now)
             fresh = entry.jpeg is not None and now - entry.received < MAX_AGE_S
             if fresh:
                 status = 'ready'
             elif entry.received_at is not None:
                 status = 'stale'
-            elif entry.failed:
+            elif entry.failure_delay_s:
                 status = 'unavailable'
             else:
                 status = 'loading'

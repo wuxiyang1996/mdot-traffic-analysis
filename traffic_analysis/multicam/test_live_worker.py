@@ -14,7 +14,7 @@ import cv2
 import numpy as np
 
 from . import live_worker as live
-from .remote import DetectionBoxes, ModelSettings
+from .remote import DetectionBoxes, ModelSettings, RemoteServiceError
 
 
 def camera(key='pilot', kind='freeway'):
@@ -169,13 +169,17 @@ class LiveTests(unittest.TestCase):
             # Second batch of a valid segment fails. No frames/count from its
             # partially successful first batch contribute to subsequent metrics.
             empty = [DetectionBoxes([]), DetectionBoxes([])]
-            yolo.return_value.predict_frames.side_effect = [empty, RuntimeError(), empty, empty]
+            yolo.return_value.predict_frames.side_effect = [
+                empty, RemoteServiceError('Remote service TLS handshake failed'), empty, empty]
             live.run_live([c], 5, Path(tmp), settings, cancel, observe)
             self.assertTrue(any(s['count'] is None and s['rejected_segments'] == 2 for s in updates))
             self.assertEqual(updates[-1]['count'], 0)
             self.assertEqual(updates[-1]['sampled_frames'], 4)
             self.assertEqual(updates[-1]['rejected_segments'], 2)
             self.assertEqual(updates[-1]['completed_segments'], 1)
+            self.assertIsNone(updates[-1]['last_error'])
+            self.assertEqual(updates[-1]['last_failure'], 'YOLO: Remote service TLS handshake failed')
+            self.assertTrue(updates[-1]['last_failure_at'])
         with self.assertRaisesRegex(live.SegmentError, 'dimensions'):
             live.decode_segment(self.first, dict(c, width=999))
 

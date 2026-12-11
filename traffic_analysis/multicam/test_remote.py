@@ -7,11 +7,13 @@ from email.message import Message
 from email.utils import format_datetime
 import io
 import json
+import socket
+import ssl
 import threading
 import time
 import unittest
 from unittest.mock import patch
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 
 import cv2
 import numpy as np
@@ -131,6 +133,36 @@ class RemoteTests(unittest.TestCase):
             remote.request_json('https://gemma.cerra.cloud/v1/usage', 'test-key')
         self.assertEqual(call.call_count, 1)
         self.assertEqual(str(exc.exception), 'Remote service returned HTTP 401')
+
+    def test_transport_distinguishes_wrapped_errors_without_leaking_details(self):
+        for cause, expected in [(ssl.SSLError('private proxy data'), 'TLS handshake'),
+                                (ssl.SSLCertVerificationError('private host'), 'certificate validation'),
+                                (socket.gaierror('private DNS lookup'), 'DNS lookup'),
+                                (TimeoutError('private request'), 'timed out')]:
+            with self.subTest(expected=expected), patch.object(remote.HTTP, 'open', side_effect=URLError(cause)), \
+                 self.assertRaises(RemoteServiceError) as caught:
+                remote.request_json('https://yolo.cerra.cloud/v1/detect', 'test-key')
+            self.assertIn(expected, str(caught.exception))
+            self.assertNotIn('private', str(caught.exception))
+
+    def test_live_retry_honors_owner_quota_and_cancelled_retry(self):
+        url = 'https://yolo.cerra.cloud/v1/detect'
+        for reason, wanted_wait in [('daily_quota_exceeded', []), ('model_busy', [5.0])]:
+            with self.subTest(reason=reason):
+                payload = json.dumps({'error': {'code': reason, 'message': 'private detail'}}).encode()
+                failure = HTTPError(url, 429, 'private upstream reason', {'Retry-After': '5'}, io.BytesIO(payload))
+                waited = []
+                with patch.object(remote.HTTP, 'open', side_effect=failure) as req, self.assertRaises(RemoteServiceError) as caught:
+                    remote.request_json(url, 'test-key', attempts=2, max_retry_wait=5,
+                                        wait_retry=lambda delay: waited.append(delay) or False)
+                self.assertEqual(req.call_count, 1)
+                self.assertEqual(waited, wanted_wait)
+                self.assertEqual(str(caught.exception), f'Remote service returned HTTP 429 ({reason})')
+
+    def test_ended_round_does_not_start_another_request(self):
+        with patch.object(remote.HTTP, 'open') as req, self.assertRaisesRegex(RemoteServiceError, 'window has ended'):
+            remote.request_json('https://yolo.cerra.cloud/v1/detect', 'test-key', timeout=lambda: 0)
+        req.assert_not_called()
 
     def test_retry_after_respected(self):
         headers = Message(); headers['Retry-After'] = '2'

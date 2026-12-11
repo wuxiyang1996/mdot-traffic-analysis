@@ -16,19 +16,23 @@ class LiveSource:
         self._master = f"https://{camera['cctvIp']}/rtplive/{self.camera_id}/playlist.m3u8"
         self._stop = stop_event
         self._closed = threading.Event()
+        self._wake = threading.Event()
         self._changed = threading.Condition()
         self._thread = threading.Thread(target=self._run, name=f'hls-{self.camera_id}', daemon=True)
         self._pending = None
+        self._wanted = True  # Prime one live-edge segment at startup.
         self._skipped = 0
         self._state = 'starting'
         self._started = time.monotonic()
         self._received = None
         self._received_at = None
+        self._advanced = self._started
         self._duration = 5.0
 
         # The reader thread owns the playlist and its sequence cursor.
         self._variant = None
         self._sequence = None
+        self._handled = False  # Current playlist sequence was downloaded or identified as a replay.
         self._rollback = None
         self._epoch = 0
         self._digests = deque(maxlen=16)
@@ -42,8 +46,7 @@ class LiveSource:
         return self._closed.is_set() or self._stop.is_set()
 
     def _stalled(self, now):
-        last = self._received if self._received is not None else self._started
-        return now - last > max(15.0, 3 * self._duration)
+        return now - self._advanced > max(15.0, 3 * self._duration)
 
     def status(self):
         with self._changed:
@@ -51,8 +54,11 @@ class LiveSource:
                     'skipped_segments': self._skipped, 'last_received_at': self._received_at}
 
     def take(self, timeout=0):
-        """Remove the newest received segment. The producer never waits for inference."""
+        """Take a live-edge segment, or request its bytes asynchronously on a cache miss."""
         with self._changed:
+            if self._pending is None and not self._wanted and not self._stopping():
+                self._wanted = True
+                self._wake.set()
             self._changed.wait_for(lambda: self._pending is not None or self._stopping(), timeout)
             if self._stopping():
                 return None
@@ -61,10 +67,13 @@ class LiveSource:
                 self._skipped += 1
                 self._break_before_next = True
             segment, self._pending = self._pending, None
+            if segment is not None:
+                self._wanted = False
             return segment
 
     def close(self):
         self._closed.set()
+        self._wake.set()
         with self._changed:
             self._pending = None
             self._changed.notify_all()
@@ -104,28 +113,48 @@ class LiveSource:
                 return
         if not rollback:
             self._rollback = None
-        if sequence == before:
+        advanced = sequence != before
+        if not advanced and (self._handled or self._stalled(time.monotonic())):
+            # An advertised URI can freeze before the worker requests its bytes.
+            # Downloading it late would falsely give old footage a fresh receipt.
             return
 
-        data = self._read(urljoin(self._variant, uri))
-        if not data or data[0] != 0x47:
-            raise ValueError('Expected an MPEG-TS segment')
-        digest = hashlib.sha256(data).digest()
-        if rollback and digest in self._digests:
-            # This is a replay of the previous epoch, not a restarted camera.
-            self._rollback = sequence
+        with self._changed:
+            wanted = self._wanted or rollback  # Verify an apparent stream restart against recent bytes.
+        if not advanced and not wanted:
             return
+        digest = None
+        if wanted:
+            data = self._read(urljoin(self._variant, uri))
+            if not data or data[0] != 0x47:
+                raise ValueError('Expected an MPEG-TS segment')
+            digest = hashlib.sha256(data).digest()
+            if rollback and digest in self._digests:
+                self._rollback = sequence
+                return
         if rollback:
             self._epoch += 1
             gap = sequence - self._rollback if self._rollback is not None else 0
             self._rollback = None
         else:
-            gap = 0 if before is None else sequence - before - 1
+            gap = 0 if before is None or not advanced else sequence - before - 1
+        if advanced and before is not None and not self._handled:
+            gap += 1  # The prior advertised URI was superseded before its body was needed.
         self._sequence = sequence
+        self._handled = digest is not None
         with self._changed:
             if self._stopping():
                 return
             self._skipped += max(0, gap)
+            self._break_before_next |= marked or gap > 0
+            if digest is None:
+                if self._pending is not None:
+                    self._pending = None
+                    self._skipped += 1
+                    self._break_before_next = True
+                self._advanced, self._duration = time.monotonic(), duration
+                self._state = 'following_playlist'
+                return
             if digest in self._digests:
                 # A new media sequence carrying old bytes must not yield new vehicles.
                 self._skipped += 1
@@ -144,6 +173,7 @@ class LiveSource:
                                  overwritten or self._break_before_next,
             }
             self._received, self._received_at, self._duration = now, received_at, duration
+            self._advanced = now
             self._state = 'receiving'
             self._break_before_next = False
             self._changed.notify_all()
@@ -158,6 +188,7 @@ class LiveSource:
                     if self._stalled(now) and now >= next_refresh:
                         self._variant = None
                         next_refresh = now + 15
+                    self._wake.clear()
                     self._poll()
                     delay = max(.5, min(3.0, self._duration / 2))
                     backoff = 1
@@ -169,7 +200,7 @@ class LiveSource:
                     self._variant = None
                     delay = backoff
                     backoff = min(backoff * 2, 10)
-                self._closed.wait(delay)
+                self._wake.wait(delay)
         finally:
             with self._changed:
                 self._changed.notify_all()

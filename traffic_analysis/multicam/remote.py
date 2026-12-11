@@ -4,9 +4,13 @@ from __future__ import annotations
 import base64
 from dataclasses import dataclass
 from datetime import datetime, timezone
+import errno
 from email.utils import parsedate_to_datetime
+from http.client import IncompleteRead
 import json
 import math
+import socket
+import ssl
 import threading
 import time
 from urllib import error, parse, request
@@ -49,7 +53,7 @@ def cerra_url(value):
     return value.rstrip('/')
 
 
-def request_json(url, api_key, body=None, timeout=90, attempts=3):
+def request_json(url, api_key, body=None, timeout=90, attempts=3, max_retry_wait=30, wait_retry=None):
     payload = None if body is None else json.dumps(body, allow_nan=False).encode()
     for attempt in range(attempts):
         req = request.Request(url, data=payload, headers={
@@ -57,7 +61,10 @@ def request_json(url, api_key, body=None, timeout=90, attempts=3):
             'Content-Type': 'application/json', 'User-Agent': USER_AGENT,
         })
         try:
-            with HTTP.open(req, timeout=timeout) as response:
+            timeout_s = timeout() if callable(timeout) else timeout
+            if timeout_s <= 0:
+                raise RemoteServiceError('Service request window has ended')
+            with HTTP.open(req, timeout=timeout_s) as response:
                 raw = response.read(4 * 1024 * 1024 + 1)
                 if len(raw) > 4 * 1024 * 1024:
                     raise RemoteServiceError('Model response exceeds the supported size')
@@ -66,7 +73,19 @@ def request_json(url, api_key, body=None, timeout=90, attempts=3):
                     raise RemoteServiceError('Expected a JSON object from the service')
                 return data
         except error.HTTPError as exc:
-            if exc.code in (429, 502, 503, 504) and attempt + 1 < attempts:
+            reason = None
+            if exc.code == 429:
+                try:
+                    info = json.loads(exc.read(4096))
+                    if isinstance(info, dict):
+                        detail = info.get('error') or info.get('detail') or info
+                        code = detail.get('code') if isinstance(detail, dict) else detail
+                        if code in ('model_busy', 'daily_quota_exceeded'):
+                            reason = code
+                except (OSError, ValueError, IncompleteRead):
+                    pass
+            exc.close()
+            if exc.code in (429, 502, 503, 504) and reason != 'daily_quota_exceeded' and attempt + 1 < attempts:
                 hint = exc.headers.get('Retry-After')
                 try:
                     delay = float(hint) if hint is not None else 2 ** attempt
@@ -76,13 +95,33 @@ def request_json(url, api_key, body=None, timeout=90, attempts=3):
                     except (TypeError, ValueError, OverflowError):
                         # Unknown retry semantics: fail instead of retrying before permitted.
                         raise RemoteServiceError('Service requested an unsupported retry delay') from None
-                if math.isfinite(delay) and 0 <= delay <= 30:
-                    exc.close()
-                    time.sleep(delay)
-                    continue
-            raise RemoteServiceError(f'Remote service returned HTTP {exc.code}') from None
-        except (error.URLError, TimeoutError, OSError):
-            raise RemoteServiceError('Remote service connection failed or timed out') from None
+                if math.isfinite(delay) and 0 <= delay <= max_retry_wait:
+                    if wait_retry is None:
+                        time.sleep(delay)
+                        continue
+                    if wait_retry(delay):
+                        continue
+            suffix = f' ({reason})' if reason else ''
+            raise RemoteServiceError(f'Remote service returned HTTP {exc.code}{suffix}') from None
+        except (OSError, IncompleteRead) as exc:
+            cause = exc.reason if isinstance(exc, error.URLError) else exc
+            if isinstance(cause, TimeoutError):
+                message = 'Remote service request timed out'
+            elif isinstance(cause, socket.gaierror):
+                message = 'Remote service DNS lookup failed'
+            elif isinstance(cause, ssl.SSLCertVerificationError):
+                message = 'Remote service TLS certificate validation failed'
+            elif isinstance(cause, ssl.SSLError):
+                message = 'Remote service TLS handshake failed'
+                if getattr(cause, 'reason', '') == 'WRONG_VERSION_NUMBER':
+                    message += ' (protocol mismatch)'
+            elif isinstance(cause, OSError) and cause.errno in (errno.ENOMEM, errno.EAGAIN, errno.EMFILE, errno.ENFILE):
+                message = 'Container resource limit prevented the service request'
+            elif isinstance(cause, IncompleteRead):
+                message = 'Remote service response was truncated'
+            else:
+                message = 'Remote service connection failed'
+            raise RemoteServiceError(message) from None
         except (ValueError, UnicodeError):
             raise RemoteServiceError('Remote service returned invalid JSON') from None
     raise RemoteServiceError('Remote service retry budget exhausted')

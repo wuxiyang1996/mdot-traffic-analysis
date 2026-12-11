@@ -3,7 +3,7 @@
 The [pilot results page](https://test.sites.cerra.cloud/#pilot) opens the latest
 monitoring round. It shows the four active cameras together, their analyzed
 frames, observed counts and coverage. After a two-minute round finishes,
-**Continue for 2 minutes** resumes collection on the same cameras.
+**Continue for 2 minutes** starts the next round on the same cameras. If a round fails before any footage is validated, **Retry for 2 minutes** repeats that round and keeps all prior counts.
 
 The [workspace map](https://test.sites.cerra.cloud/#workspace) provides camera
 locations, search and route filters. The [December 3 archive](https://test.sites.cerra.cloud/#archive)
@@ -41,13 +41,9 @@ the directory. `--input` can normalize a previously downloaded CHART export.
   MD 193 at MD 586 and MD 355 at Cedar Lane. Set `live_enabled` in the pilot
   configuration, refresh the catalog and redeploy to change the roster.
   The source assembler checks that the public snapshot matches the enabled IDs and camera types.
-- `public/cameras.js` holds the historical 13-camera study archive. One active
-  pilot camera, I-95 at I-195, has December 3 footage. The map matches archive availability by CHART camera ID.
-- The summary cards show matching cameras, regions, freeway cameras and
-  intersection cameras after applying the selected filters. The separately labeled
-  archived I-95 pilot card always refers to the December 3 study.
-- Green pins represent directory cameras; amber pins indicate cameras with a
-  study archive. These colors do not indicate live stream health.
+- The workspace map contains the active pilot cameras. Its summary cards show
+  camera and region totals after the search, route and region filters. The
+  Archive tab contains the December 3 study results and recorded I-95 footage.
 - The active camera directory displays on-demand JPEG snapshots from the newest
   complete CHART HLS segments, including while counting is paused. The time
   under each thumbnail is the container's segment receipt time in Eastern time.
@@ -57,9 +53,12 @@ the directory. `--input` can normalize a previously downloaded CHART export.
 - An operator starts the first live round. It runs for two minutes by default
   and then pauses. After a 120-second round completes, a visitor can click
   **Continue for 2 minutes** to resume on the same cameras. The browser sends
-  `POST /api/live/continue` with only the completed round's `job_id` and no
-  token. Each click can start one fixed two-minute round. Repeat clicks cannot
-  queue or overlap rounds. Operators can choose other durations privately.
+  `POST /api/live/continue` with the current attempt's `job_id`. The same endpoint
+  accepts a manual retry when a failed round reported zero validated frames,
+  zero observed video and no counts across every selected camera. A retry uses
+  a new attempt ID, the same round number, cameras, model settings and prior totals.
+  Repeat clicks return the same attempt. Cancelled, interrupted and partially
+  observed failures require an operator. Operators can choose other durations privately.
 - The frontend polls live counts, source coverage and processing delay. On
   freeways it also shows observed flow, vehicle classes and provisional speed.
   Intersections show entries only. The map distinguishes counts observed this

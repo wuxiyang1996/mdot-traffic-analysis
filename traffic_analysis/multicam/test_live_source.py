@@ -12,15 +12,60 @@ class LiveSourceTests(unittest.TestCase):
         self.source = live_source.LiveSource({'id': 'camera', 'cctvIp': 'example.invalid'},
                                              threading.Event())
 
-    def advance(self, seq, body=None, marked=False):
+    def advance(self, seq, body=None, marked=False, demand=True):
         text = (f'#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:{seq}\n'
                 + ('#EXT-X-DISCONTINUITY\n' if marked else '') + f'#EXTINF:5,\n{seq}.ts\n')
         body = body if body is not None else f'Gframe{seq}'.encode()
+        if demand and self.source._pending is None:
+            self.source.take()
         self.source._variant = 'https://example.invalid/stream.m3u8'
         with patch.object(self.source, '_playlist', return_value=text), \
              patch.object(self.source, '_read', return_value=body) as media:
             self.source._poll()
         return media
+
+    def test_slow_consumer_follows_playlist_and_downloads_only_requested_edge(self):
+        self.advance(40)
+        first = self.source.take()
+        self.advance(41, demand=False).assert_not_called()
+        self.advance(42, demand=False, marked=True).assert_not_called()
+        self.advance(43, demand=False).assert_not_called()
+        self.advance(43, demand=False).assert_not_called()
+        idle = self.source.status()
+        self.assertEqual(idle['status'], 'following_playlist')
+        self.assertEqual(idle['last_received_at'], first['received_utc'])
+        self.assertEqual(idle['skipped_segments'], 2)
+        self.assertIsNone(self.source.take(timeout=0))
+        self.assertTrue(self.source._wake.is_set())
+        self.advance(43).assert_called_once()
+        fresh = self.source.take()
+        self.assertEqual(fresh['sequence'], 43)
+        self.assertTrue(fresh['discontinuity'])
+        self.assertEqual(self.source.status()['skipped_segments'], 2)
+        # A fresh consecutive URI held as metadata can still maintain continuity.
+        self.advance(44, demand=False).assert_not_called()
+        self.assertIsNone(self.source.take())
+        self.advance(44)
+        self.assertFalse(self.source.take()['discontinuity'])
+        self.assertEqual(self.source.status()['skipped_segments'], 2)
+
+    def test_frozen_metadata_is_not_freshened_by_repeated_polls_or_late_demand(self):
+        self.advance(40)
+        self.source.take()
+        self.advance(41, demand=False)
+        advanced = self.source._advanced
+        with patch.object(live_source.time, 'monotonic', return_value=advanced + 20):
+            self.advance(41, demand=False).assert_not_called()
+            self.assertEqual(self.source.status()['status'], 'stalled')
+            self.assertIsNone(self.source.take())
+            self.advance(41).assert_not_called()
+            self.assertIsNone(self.source.take())
+            self.assertEqual(self.source.status()['status'], 'stalled')
+            self.advance(42).assert_called_once()
+            after = self.source.take()
+            self.assertTrue(after['discontinuity'])
+            self.assertEqual(after['sequence'], 42)
+            self.assertEqual(self.source.status()['skipped_segments'], 1)
 
     def test_live_edge_keeps_one_slot_and_counts_sequence_gaps_once(self):
         self.advance(100)
@@ -87,12 +132,13 @@ class LiveSourceTests(unittest.TestCase):
             segment = self.source.take()
             if segment:
                 taken.append(segment)
+                self.source.take()  # Register demand for the next sequence.
             states.append(self.source.status()['status'])
             if len(taken) == 2:
                 self.source._stop.set()
 
         with patch.object(live_source, 'fetch', side_effect=fetch), \
-             patch.object(self.source._closed, 'wait', side_effect=tick):
+             patch.object(self.source._wake, 'wait', side_effect=tick):
             self.source._run()
         self.assertEqual([s['sequence'] for s in taken], [87, 88])
         self.assertFalse(taken[1]['discontinuity'])
