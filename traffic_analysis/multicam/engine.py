@@ -9,9 +9,6 @@ from types import SimpleNamespace
 import av
 import cv2
 import numpy as np
-import torch
-from ultralytics import YOLO
-from ultralytics.trackers.byte_tracker import BYTETracker
 
 from .common import save_json, timing
 from ..measure import Hit, Track, match_frame
@@ -102,6 +99,7 @@ class CameraTracker:
     def __init__(self, config, hz):
         self.config = config
         if config.get('tracker','pts_hungarian')=='bytetrack':
+            from ultralytics.trackers.byte_tracker import BYTETracker
             self.tracker = BYTETracker(SimpleNamespace(track_high_thresh=.25, track_low_thresh=.10,
                                        new_track_thresh=.25, track_buffer=30, match_thresh=.8,
                                        fuse_score=True), frame_rate=hz)
@@ -237,6 +235,7 @@ class CameraTracker:
 
 class Detector:
     def __init__(self, weights, device='0', imgsz=640):
+        from ultralytics import YOLO
         self.device, self.imgsz = device, imgsz
         self.model = YOLO(str(weights))
         self.predict([np.zeros((480,640,3),np.uint8)])

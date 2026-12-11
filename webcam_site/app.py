@@ -1,10 +1,20 @@
 import mimetypes
+import json
 import os
 import re
+import sys
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
+
+# Local checkout keeps the shared CPU pipeline beside webcam_site; packaged
+# Cerra source puts that package beside app.py instead.
+PROJECT = Path(__file__).resolve().parent.parent
+if (PROJECT / 'traffic_analysis').is_dir():
+    sys.path.insert(0, str(PROJECT))
+from backend import Backend, Busy, NotReady, authorize_site_token
+from traffic_analysis.multicam.remote import RemoteServiceError
 
 
 PUBLIC = (Path(__file__).parent / "public").resolve()
@@ -33,10 +43,81 @@ def byte_range(header, size):
 
 class SiteHandler(BaseHTTPRequestHandler):
     def do_GET(self):
-        self.serve_file(include_body=True)
+        if urlsplit(self.path).path.startswith('/api/'):
+            self.serve_api(include_body=True)
+        else:
+            self.serve_file(include_body=True)
 
     def do_HEAD(self):
-        self.serve_file(include_body=False)
+        if urlsplit(self.path).path.startswith('/api/'):
+            self.serve_api(include_body=False)
+        else:
+            self.serve_file(include_body=False)
+
+    def json_response(self, status, value, include_body=True):
+        data = json.dumps(value, allow_nan=False).encode()
+        self.send_response(status)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Content-Length', str(len(data)))
+        self.end_headers()
+        if include_body:
+            self.wfile.write(data)
+
+    def serve_api(self, include_body=True):
+        path = urlsplit(self.path).path
+        if path == '/api/health':
+            self.json_response(200, {'ok': True, 'runtime': 'cpu_remote_inference'}, include_body)
+        elif path == '/api/status':
+            self.json_response(200, self.server.backend.status(), include_body)
+        else:
+            self.json_response(404, {'error': 'Route not found'}, include_body)
+
+    def do_POST(self):
+        path = urlsplit(self.path).path
+        if path not in ('/api/admin/configure', '/api/admin/probe-gemma', '/api/admin/runs', '/api/admin/cancel'):
+            self.json_response(404, {'error': 'Route not found'})
+            return
+        try:
+            length = int(self.headers.get('Content-Length', '0'))
+            if not 0 < length <= 8 * 1024 * 1024 or self.headers.get_content_type() != 'application/json':
+                raise ValueError('Expected a JSON request up to 8 MiB')
+            envelope = json.loads(self.rfile.read(length))
+            if not isinstance(envelope, dict):
+                raise ValueError('Expected a JSON object')
+            # Cerra's content gateway strips caller-supplied auth headers.
+            # Keep authentication in this HTTPS JSON envelope, in memory only;
+            # the same control-plane scope check still authorizes every operation.
+            auth = envelope.get('auth', {})
+            control_token = auth.get('site_token') if isinstance(auth, dict) else None
+            credential = 'Bearer ' + control_token if isinstance(control_token, str) else None
+            if not authorize_site_token(credential):
+                self.json_response(403, {'error': 'A deploy-scoped token for this Cerra site is required'})
+                return
+            body = envelope.get('payload')
+            if not isinstance(body, dict) or set(envelope) != {'auth', 'payload'}:
+                raise ValueError('Expected an authenticated JSON payload')
+            if path == '/api/admin/configure':
+                result = self.server.backend.configure(body)
+            elif path == '/api/admin/probe-gemma':
+                if set(body) - {'image_base64', 'mime_type'}:
+                    raise ValueError('Unsupported probe fields')
+                result = self.server.backend.probe_gemma(**body)
+            elif path == '/api/admin/runs':
+                result = self.server.backend.start(body)
+            else:
+                result = self.server.backend.stop()
+            self.json_response(202 if path == '/api/admin/runs' else 200, result)
+        except NotReady as exc:
+            self.json_response(503, {'error': str(exc)})
+        except Busy as exc:
+            self.json_response(409, {'error': str(exc)})
+        except RemoteServiceError as exc:
+            self.json_response(502, {'error': str(exc)})
+        except (ValueError, TypeError):
+            self.json_response(400, {'error': 'Invalid request; check the documented fields and limits'})
+        except Exception:
+            self.json_response(500, {'error': 'Container operation failed'})
 
     def serve_file(self, include_body):
         try:
@@ -93,4 +174,5 @@ class SiteHandler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "8080"))
     with ThreadingHTTPServer(("0.0.0.0", port), SiteHandler) as server:
+        server.backend = Backend()
         server.serve_forever()

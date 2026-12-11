@@ -6,6 +6,7 @@ const pageLinks = [...document.querySelectorAll("[data-page]")];
 const archiveById = new Map(cameras.map(camera => [camera.cameraId, camera]));
 let catalog = [], filtered = [], selectedId = cameras[0].cameraId;
 let filterMode = "region", visibleRows = 40, map, clusters;
+let backendStatus = null;
 const markers = new Map();
 const cameraSVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="12" height="12" rx="2"/><path d="m15 10 6-3v10l-6-3"/></svg>';
 
@@ -59,7 +60,7 @@ function showCamera(camera, focusMap = false) {
   byId("cam-name").textContent = camera?.name || "No matching cameras";
   byId("cam-meta").textContent = camera ? camera.route + " · " + camera.regions.join(" / ") : "Try another road or clear the filters.";
   byId("cam-coords").textContent = camera ? camera.latitude.toFixed(5) + "° N · " + Math.abs(camera.longitude).toFixed(5) + "° W" : "";
-  byId("cam-status").textContent = camera ? (archive ? "Archive · Dec 3, 2026 · " + archive.clips + " clips · " + duration(archive.seconds) : "Video preview pending · Live analysis not connected") : "";
+  byId("cam-status").textContent = camera ? (archive ? "Archive · Dec 3, 2026 · " + archive.clips + " clips · " + duration(archive.seconds) : "Video preview pending") : "";
   const img = byId("cam-image");
   img.hidden = !archive;
   byId("cam-placeholder").hidden = !!archive;
@@ -88,6 +89,7 @@ function showCamera(camera, focusMap = false) {
     marker.setZIndexOffset(1000);
     if (focusMap) clusters.zoomToShowLayer(marker, () => {marker.openTooltip();});
   }
+  showAnalysisStatus();
 }
 function cameraButton(camera) {
   const button = document.createElement("button");
@@ -230,3 +232,39 @@ window.addEventListener("hashchange", () => {
 showPage();
 initializeMap();
 loadCatalog();
+
+function showAnalysisStatus() {
+  const output = byId("cam-analysis");
+  output.hidden = true;
+  if (!backendStatus) return;
+  const job = backendStatus.job;
+  if (!job || job.mode !== "analysis") return;
+  const result = Object.values(job.result?.cameras || {}).find(camera => camera.camera_id === selectedId);
+  if (!result) return;
+  output.hidden = false;
+  if (job.state !== "completed") {
+    output.textContent = job.state === "running" ? "Analysis in progress. Completed counts will appear here." : "Last analysis run was incomplete; counts are withheld.";
+    return;
+  }
+  const recorded = new Date(job.finished_at).toLocaleString("en-US", {timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit"});
+  output.textContent = "Processed window · " + recorded + " ET · " + result.observed_seconds.toFixed(1) + "s · " + result.count + (result.kind === "intersection" ? " entries" : " crossings");
+}
+
+async function refreshAnalysisStatus() {
+  if (document.hidden) {setTimeout(refreshAnalysisStatus, 30000); return;}
+  try {
+    const response = await fetch("api/status", {cache: "no-store"});
+    if (!response.ok) throw new Error("Status unavailable");
+    backendStatus = await response.json();
+    let label = "Ready for a pilot run";
+    if (backendStatus.analysis_state === "running") label = backendStatus.job?.mode === "capture_probe" ? "Checking camera source" : "Processing pilot cameras";
+    else if (backendStatus.missing.includes("yolo_endpoint")) label = "Waiting for vehicle detector";
+    else if (backendStatus.missing.length) label = "Waiting for model service configuration";
+    byId("analysis-status").textContent = "Live analysis · " + label;
+    showAnalysisStatus();
+  } catch (error) {
+    byId("analysis-status").textContent = "Live analysis · Status unavailable";
+  }
+  setTimeout(refreshAnalysisStatus, backendStatus?.analysis_state === "running" ? 5000 : 30000);
+}
+refreshAnalysisStatus();

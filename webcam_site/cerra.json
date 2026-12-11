@@ -1,7 +1,6 @@
 {
   "schemaVersion": 1,
-  "runtime": "python3.12",
-  "start": ["python", "app.py"],
-  "healthPath": "/",
-  "egress": "none"
+  "runtime": "dockerfile",
+  "healthPath": "/api/health",
+  "egress": "public-http"
 }

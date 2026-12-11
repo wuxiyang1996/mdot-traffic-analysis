@@ -10,13 +10,15 @@ remain available. Only code, documentation and asset metadata are tracked in Git
 
 ## Run locally
 
-Python 3.12+ and curl are sufficient; no frontend build or Python packages are
-required for serving the site.
+Python 3.12+, curl and the CPU dependencies in `requirements.txt` serve the site
+and remote inference backend. No frontend build or local GPU model is required.
+See [container operations](CONTAINER.md) for private configuration and model readiness.
 
 ```sh
+pip install -r webcam_site/requirements.txt
 python webcam_site/restore_assets.py
 python webcam_site/refresh_catalog.py
-PORT=8080 python webcam_site/app.py
+DATA_DIR=.runtime/site-preview PORT=8080 python webcam_site/app.py
 ```
 
 Open `http://localhost:8080`. `restore_assets.py` retrieves the previously hosted
@@ -45,11 +47,13 @@ the directory. `--input` can normalize a previously downloaded CHART export.
 - The selected card opens CHART's official viewer in another tab. Archive
   thumbnails are labeled with their recording date; other previews are explicit
   placeholders. No streaming proxy or browser access to GPU services is enabled.
-- Live counts, speeds, classification, throughput and GPU telemetry are not
-  connected to this frontend. A camera appearing in the directory does not
-  establish that its stream is playable. No simulated live results are shown.
-- The server supports HTTP byte ranges for the retained pilot MP4. It uses only
-  Python's standard library and runs with Cerra server egress disabled.
+- The frontend now reads container readiness and completed pilot-window counts.
+  YOLO must be configured before analysis can start. Gemma is called through its
+  remote endpoint; host GPU memory remains unavailable. Directory presence does
+  not establish that a stream currently plays. No simulated results are shown.
+- The server preserves HTTP byte ranges for the pilot MP4. The CPU container has
+  public HTTP egress for CHART capture and the keyed model endpoints; it has no
+  locally loaded GPU models.
 
 ## Map dependencies
 
@@ -76,8 +80,10 @@ own tiles under its usage terms; the current map is a preview. See the
 ## Deploy to the existing Cerra site
 
 The site ID is `e113fb69-67ee-47df-9fc9-01543252c17e`. Preserve its existing
-visibility and identity. Cerra uses `cerra.json`: Python 3.12, `python app.py`,
-health path `/`, and no server egress. This is Cerra hosting, not OpenAI Sites.
+visibility and identity. Cerra now uses a Python 3.12 Dockerfile, health path
+`/api/health` and `public-http` egress. This is Cerra hosting, not OpenAI Sites.
+The [source assembler](prepare_source.py) includes the canonical CPU pipeline
+modules; see [container deployment instructions](CONTAINER.md).
 
 Use the site's source API with a site-scoped `read,deploy` credential:
 
@@ -96,8 +102,8 @@ The generated camera JSON belongs in the Cerra source deployment but is ignored
 by Git. Keep credentials in process memory, read via a hidden prompt and passed
 to the transport over stdin. Never place a token in source, a shell command,
 browser code, URLs, screenshots, logs or committed configuration. Deploy only
-`app.py`, `cerra.json` and `public/`; local scripts and documentation need not be
-included in the runtime source.
+the runtime files and shared modules selected by `prepare_source.py`; local
+credentials, access bundles and experiment data never belong in the source.
 
 ## Verification
 
@@ -120,5 +126,6 @@ Follow-up map fix: verified that outgoing tile requests send the site origin
 under Cerra's unchanged `no-referrer` page policy. The page and all observed tile
 responses returned HTTP 200; all 554 camera locations loaded without JS errors.
 
-Cerra deployment: `725da537-75f1-453a-86f8-063a4586c67d`.
-Source revision: `7bbd4495ecff69ac16db93b4d96c81ccdbe3936a60f1138b4935d37478a7d2d6`.
+The December 8 map fix used deployment `725da537-75f1-453a-86f8-063a4586c67d`.
+The later CPU container deployment and verification are documented in
+[CONTAINER.md](CONTAINER.md).
