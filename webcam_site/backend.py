@@ -14,7 +14,9 @@ import uuid
 
 from traffic_analysis.chart_stream import utc
 from traffic_analysis.multicam.common import save_json
-from traffic_analysis.multicam.remote import GemmaClient, ModelSettings, RemoteServiceError
+from traffic_analysis.multicam.remote import (
+    DEFAULT_GEMMA_MODEL, YOLO_ENDPOINT, YOLO_PROTOCOL, GemmaClient, ModelSettings, RemoteServiceError,
+)
 from traffic_analysis.multicam.remote_worker import Cancelled, capture_probe, run
 
 SITE_ID = 'e113fb69-67ee-47df-9fc9-01543252c17e'
@@ -79,10 +81,12 @@ class Backend:
         self.probing = False
         self.settings = ModelSettings(
             gemma_key=os.environ.get('GEMMA_API_KEY', ''),
+            gemma_model=os.environ.get('GEMMA_MODEL', DEFAULT_GEMMA_MODEL),
             yolo_key=os.environ.get('YOLO_API_KEY', ''),
-            yolo_url=os.environ.get('YOLO_ENDPOINT', ''),
-            yolo_protocol=os.environ.get('YOLO_PROTOCOL', ''),
+            yolo_url=os.environ.get('YOLO_ENDPOINT', YOLO_ENDPOINT),
+            yolo_protocol=os.environ.get('YOLO_PROTOCOL', YOLO_PROTOCOL),
             yolo_batch=int(os.environ.get('YOLO_BATCH_SIZE', '1')),
+            yolo_transport=os.environ.get('YOLO_TRANSPORT', 'png'),
         ).validate()
         self.probes = {}
         self.job = None
@@ -109,11 +113,11 @@ class Backend:
                                    else 'waiting_for_services' if missing else 'ready_for_bounded_run'),
                 'missing': missing,
                 'integrations': {
-                    'gemma': {'configured': bool(self.settings.gemma_key), 'model': 'gemma4-12b',
+                    'gemma': {'configured': bool(self.settings.gemma_key), 'model': self.settings.gemma_model,
                               'verified': self.probes.get('gemma', {}).get('ok', False),
                               'image_verified': self.probes.get('gemma', {}).get('image_verified', False)},
                     'yolo': {'configured': not self.settings.missing(False), 'model': 'yolo11s',
-                             'protocol': self.settings.yolo_protocol or None,
+                             'protocol': self.settings.yolo_protocol or None, 'transport': self.settings.yolo_transport,
                              'verified': self.probes.get('yolo', {}).get('ok', False)},
                 },
                 'credential_persistence': 'environment_or_memory_only',
@@ -125,14 +129,19 @@ class Backend:
             }
 
     def configure(self, fields):
-        permitted = {'gemma_key', 'gemma_base_url', 'gemma_model', 'yolo_key', 'yolo_url', 'yolo_protocol', 'yolo_batch'}
+        permitted = {'gemma_key', 'gemma_base_url', 'gemma_model', 'yolo_key', 'yolo_url',
+                     'yolo_protocol', 'yolo_batch', 'yolo_transport'}
         if not fields or set(fields) - permitted:
             raise ValueError('Unsupported or empty model configuration')
         with self.lock:
             if self.probing or (self.thread and self.thread.is_alive()):
                 raise Busy('Wait for the current probe or run before changing model configuration')
-            self.settings = replace(self.settings, **fields).validate()
-            self.probes = {}
+            updated = replace(self.settings, **fields).validate()
+            for field in fields:
+                if getattr(updated, field) != getattr(self.settings, field):
+                    service = field.split('_', 1)[0]
+                    self.probes.pop(service, None)
+            self.settings = updated
         return self.status()
 
     def probe_gemma(self, image_base64=None, mime_type='image/jpeg'):

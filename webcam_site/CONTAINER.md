@@ -5,9 +5,9 @@ and adds a CPU backend for bounded pilot processing. GPU detection and Gemma
 inference are separate host services; this image installs no model weights,
 Torch, Ultralytics or CUDA runtime.
 
-The [handoff for Bo](../traffic_analysis/multicam/CERRA_HANDOFF.md) includes the
-exact YOLO11s checkpoint, detector parameters, volume estimates, proposed API
-contract and an English reply draft. The draft has not been sent.
+The [CERRA service handoff](../traffic_analysis/multicam/CERRA_HANDOFF.md) includes
+the confirmed YOLO API contract, workload estimates, Gemma aliases and Bo's host
+measurements.
 
 ## What can run now
 
@@ -19,16 +19,16 @@ contract and an English reply draft. The draft has not been sent.
   camera without making any inference requests.
 - Analysis is blocked while the YOLO URL, key or protocol is missing. It returns
   an explicit 503 readiness error and creates no zero-vehicle results.
-- Once a compatible YOLO endpoint is configured, a bounded 10–60 second run
+- Once the YOLO credential and endpoint are configured, a bounded 10–60 second run
   captures enabled pilot cameras, samples at up to 10 FPS using source PTS,
   requests detection, maintains independent CPU tracking state and computes
   counts/provisional speeds. Freeway crossing crops go to Gemma serially;
   intersections only count entries.
 
-The remote pipeline has not been validated against a real YOLO service yet.
-`mdot-yolo-v1` is a proposed contract. Bo's URL/key alone are insufficient if his
-request/response schema differs: update and test the adapter first. The previous
-local-GPU benchmark is not a benchmark of these remote endpoints.
+Bo confirmed the hosted detector accepts `mdot-yolo-v1` at
+`https://yolo.cerra.cloud/v1/detect`, with 1–16 images per request. The app
+serializes its YOLO and Gemma calls on the shared host. A deployment needs
+its own configured access to those services before an analysis run can start.
 
 The website displays only completed analysis windows as counts; an unfinished
 or failed run is labeled incomplete. Capture probes have `count: null` and do
@@ -80,15 +80,19 @@ persistent configuration, ask Bo to inject the following runtime secrets through
 the host/platform's supported mechanism; do not bake them into a Dockerfile:
 
 - `GEMMA_API_KEY`
+- `GEMMA_MODEL` (defaults to `gemma4-12b`, with `gemma4-12b-bf16` available for comparisons)
 - `YOLO_API_KEY`
-- `YOLO_ENDPOINT` (the exact detection POST URL supplied by Bo)
-- `YOLO_PROTOCOL=mdot-yolo-v1` only after confirming compatibility
+- `YOLO_ENDPOINT` defaults to `https://yolo.cerra.cloud/v1/detect`
+- `YOLO_PROTOCOL` defaults to `mdot-yolo-v1`
 - `YOLO_BATCH_SIZE` (default 1; maximum supported by this client is 16)
+- `YOLO_TRANSPORT` selects `png` (default) or `jpeg90` for uploaded detection frames. Tracking and vehicle crops use the decoded source frames.
 
-Gemma is fixed to `https://gemma.cerra.cloud/v1`, model `gemma4-12b`. Model URLs
-must be HTTPS Cerra domains; redirects are rejected to prevent credential
-forwarding. Every model operation uses the same inference lock. 429/503 retries
-honor supported `Retry-After` delays, with a bounded retry budget. Authorization
+Gemma uses `https://gemma.cerra.cloud/v1`. The production alias `gemma4-12b`
+serves Q4_K_M. The same key works with `gemma4-12b-bf16`. A model switch incurs
+a reload on the shared card. Model URLs must use HTTPS on a Cerra domain.
+The client rejects redirects to prevent credential forwarding. Every model operation uses the same inference lock. The model client handles HTTP 429, 502, 503 and 504 with at most three attempts and
+honors supported `Retry-After` delays. The operator tool can retry a transient
+failure while polling job status. Creating a job sends one POST. Authorization
 errors and long/unknown retry delays fail rather than creating a retry storm.
 
 ## Configure and verify the deployed app
@@ -111,21 +115,41 @@ This configures Gemma, checks usage, sends one image inference request and runs 
 10-second CPU capture check. Omit `--probe-image` for a usage-only check. It does
 not invoke YOLO or start continuous monitoring.
 
-After Bo provides and confirms the YOLO contract:
+For a one-camera pilot, configure the YOLO service from Bo's `access.json` or
+access ZIP and run 10 seconds at batch 1. For a manually entered key, replace
+`--yolo-access /path/to/access.json` with `--configure-yolo` to receive a hidden
+prompt. Both use the confirmed detection URL by default. After the first run finishes,
+repeat on the same camera at batch 16. Each invocation records a separate live
+window, so the number and mix of vehicles can differ.
+
+Compare `frames_per_minute` and `reviews_per_minute` over each run.
+`yolo_batch_sizes` records the actual batch-size histogram, including partial
+batches. `yolo_batches_per_minute` counts successful logical detector requests.
+`detector_response` includes frame encoding, network and server time, retries
+and response validation. It is measured before CPU tracking.
 
 ```sh
 python webcam_site/configure_container.py \
-  --configure-yolo --yolo-url https://YOLO-HOST.cerra.cloud/DETECTION-PATH \
-  --yolo-batch 16
+  --yolo-access /path/to/access.json \
+  --yolo-batch 1 --run i95_403028 --seconds 10
 
 python webcam_site/configure_container.py \
-  --run i95_403028 i495_md190 md193_md586 md355_cedar --seconds 30
+  --yolo-batch 16 --run i95_403028 --seconds 10
+
+python webcam_site/configure_container.py \
+  --yolo-transport jpeg90 --run i95_403028 --seconds 10
 ```
 
-The uppercase URL is a placeholder, not an existing endpoint. The helper prompts
-separately for the YOLO key. Select the batch size Bo actually supports. A later
-configuration request preserves already configured credentials for the other
-model. There is no daily schedule or automatic startup workload.
+`yolo_image_payload_bytes` gives the total encoded image bytes for successful
+batches, before Base64 and the JSON envelope. Use `--yolo-transport png` to select
+lossless frames again. `--yolo-batch` and `--yolo-transport` can be changed using
+the existing credentials.
+
+To use BF16 with the configured key, pass `--gemma-model gemma4-12b-bf16`.
+Use `--probe-image /path/to/crop.jpg` to verify an image call. Select
+`--gemma-model gemma4-12b` to return to the Q4 production default. An alias
+change invalidates the earlier Gemma probe result. Check `/api/status` for the
+selected alias, service verification and latest job. Each run starts on demand.
 
 ## Build and publish source
 
@@ -165,10 +189,32 @@ decode synthetic MPEG-TS and verify one freeway crossing triggers one Gemma
 review, while an intersection entry triggers none. Mocked remote tests validate
 the adapter contract; they do not replace a real YOLO endpoint test.
 
+## Model integration deployment, December 11, 2026
+
+Cerra activated deployment `ed24a892-95d7-44da-905b-e8f03539ec17` at source
+revision `1735e9197544eb410929918e881876a52da0021675bcf3548707b7e138896ad6`.
+The operator supplied the separate Gemma and YOLO credentials in memory. The
+public status endpoint reports the selected Gemma alias, YOLO frame encoding
+and actual verification flags. On a completed window the map shows vehicle
+types and provisional mean speed with the number of contributing crossings
+on freeways, and entry counts at intersections.
+
+The five test modules above passed all 36 checks, including serial inference
+retries, polling through a temporary 502, and single-attempt job creation.
+
+The app successfully ran live CHART capture, hosted YOLO, CPU tracking and
+serial freeway crop reviews on the shared host. The final browser check verified
+the completed four-camera result, freeway and intersection cards, 554 camera
+positions, the mobile layout and archive playback. The active process uses
+PNG frames, YOLO batch limit 16 and the Q4 12B alias. See the
+[deployed pilot measurements](../traffic_analysis/multicam/CERRA_YOLO_PILOT_20261211.md)
+and [paired Q4/BF16 results](../traffic_analysis/multicam/CERRA_GEMMA_AB_20261211.md).
+
 ## Deployment verification — December 11, 2026
 
-Active deployment: `38440faf-c541-4b01-b855-41873b6eb655`.
-Source revision: `9e614f0f9c82c139b49b3e7bda37df9e27f30a2bc13cebda22cddc4218de230f`.
+The initial container verification used deployment
+`38440faf-c541-4b01-b855-41873b6eb655` at source revision
+`9e614f0f9c82c139b49b3e7bda37df9e27f30a2bc13cebda22cddc4218de230f`.
 Cerra reported the build `deployed` and the site `ready`, with its existing
 public, unlisted audience unchanged.
 
@@ -190,7 +236,8 @@ is a connectivity smoke test, not an accuracy, throughput or tail-latency
 benchmark. The prior local GPU measurements must not be substituted for a
 shared-5090 endpoint benchmark. Host GPU memory remains unavailable.
 
-Gemma is configured and image-verified in this running process. YOLO remains
-unconfigured pending Bo's endpoint, key and confirmed schema. Credentials were
-supplied in memory and must be reapplied after a deployment or restart unless
-the operator injects them as runtime environment secrets.
+Gemma was configured and image-verified in that process. At the time of this
+check Bo had yet to deliver YOLO. The live `/api/status` response reports the
+current deployment's configuration and verification flags. Credentials supplied
+in memory must be reapplied after a deployment or restart unless the operator
+injects them as runtime environment secrets.

@@ -247,7 +247,23 @@ function showAnalysisStatus() {
     return;
   }
   const recorded = new Date(job.finished_at).toLocaleString("en-US", {timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit"});
-  output.textContent = "Processed window · " + recorded + " ET · " + result.observed_seconds.toFixed(1) + "s · " + result.count + (result.kind === "intersection" ? " entries" : " crossings");
+  if (!Number.isInteger(result.count)) {
+    output.textContent = "No sampled frames in this window.";
+    return;
+  }
+  const intersection = result.kind === "intersection";
+  const noun = intersection ? (result.count === 1 ? "entry" : "entries") : (result.count === 1 ? "crossing" : "crossings");
+  output.textContent = `Processed window · ${recorded} ET · ${result.observed_seconds.toFixed(1)}s · ${result.count} ${noun}`;
+  if (intersection || !result.count) return;
+  const classes = Object.entries(result.vehicle_types || {}).map(([label, count]) => `${label.replaceAll("_", " ")} (${count})`);
+  if (classes.length) output.append(document.createElement("br"), classes.join(", "));
+  const speeds = (result.speeds_mph || []).filter(Number.isFinite);
+  if (speeds.length) {
+    const mean = speeds.reduce((sum, speed) => sum + speed, 0) / speeds.length;
+    output.append(document.createElement("br"), `Provisional mean speed ${mean.toFixed(1)} mph (${speeds.length} of ${result.count} crossings)`);
+  } else {
+    output.append(document.createElement("br"), "Speed estimate unavailable for this window.");
+  }
 }
 
 async function refreshAnalysisStatus() {
@@ -259,6 +275,7 @@ async function refreshAnalysisStatus() {
     let label = "Ready for a pilot run";
     if (backendStatus.analysis_state === "running") label = backendStatus.job?.mode === "capture_probe" ? "Checking camera source" : "Processing pilot cameras";
     else if (backendStatus.missing.includes("yolo_endpoint")) label = "Waiting for vehicle detector";
+    else if (backendStatus.missing.includes("yolo_key")) label = "Waiting for vehicle detector credentials";
     else if (backendStatus.missing.length) label = "Waiting for model service configuration";
     byId("analysis-status").textContent = "Live analysis · " + label;
     showAnalysisStatus();

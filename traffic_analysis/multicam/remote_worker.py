@@ -64,6 +64,7 @@ def capture_probe(camera, seconds, out, cancel, publish):
 
 def run(cameras, seconds, out, settings, cancel, publish):
     """Use per-camera PTS tracking; remote model calls are serialized application-wide."""
+    start = time.perf_counter()
     out = Path(out)
     include_gemma = any(camera['kind'] == 'freeway' for camera in cameras)
     if settings.missing(include_gemma):
@@ -74,12 +75,14 @@ def run(cameras, seconds, out, settings, cancel, publish):
     trackers = {camera['key']: CameraTracker(camera, 10) for camera in cameras}
     queue = Queue(maxsize=15)
     shutdown = threading.Event()
-    detector, reviewer = YoloClient(settings), GemmaClient(settings)
+    detector_payload_bytes = []
+    detector = YoloClient(settings, record_payload_bytes=detector_payload_bytes.append)
+    reviewer = GemmaClient(settings)
     origins, previous_pts, sequences = {}, {}, {}
     next_slot = {camera['key']: 0 for camera in cameras}
     frames_processed = reviews = 0
     latencies, detector_times, review_times = [], [], []
-    start = time.perf_counter()
+    batch_sizes = Counter()
     analysis = out / 'analysis'
     capture_root = out / 'capture'
     capture_root.mkdir(parents=True, exist_ok=True)
@@ -99,6 +102,11 @@ def run(cameras, seconds, out, settings, cancel, publish):
         elapsed = max(time.perf_counter() - start, .001)
         value = {'phase': phase, 'analysis_performed': True, 'cameras': camera_summary(trackers),
                  'frames': frames_processed, 'reviews': reviews, 'elapsed_seconds': round(elapsed, 3),
+                 'gemma_model': settings.gemma_model if include_gemma else None,
+                 'yolo_batch_limit': settings.yolo_batch, 'yolo_batch_sizes': dict(batch_sizes),
+                 'yolo_transport': settings.yolo_transport,
+                 'yolo_image_payload_bytes': sum(detector_payload_bytes) if detector_payload_bytes else None,
+                 'yolo_batches_per_minute': len(detector_times) * 60 / elapsed,
                  'frames_per_minute': frames_processed * 60 / elapsed,
                  'reviews_per_minute': reviews * 60 / elapsed,
                  'segment_latency': timing(latencies), 'detector_response': timing(detector_times),
@@ -137,9 +145,10 @@ def run(cameras, seconds, out, settings, cancel, publish):
                     raise Cancelled('Analysis cancelled')
                 tick = time.perf_counter()
                 predictions = detector.predict_frames(batch)
+                detector_times.append(time.perf_counter() - tick)
+                batch_sizes[len(batch)] += 1
                 for item, boxes in zip(batch, predictions):
                     tracker.update(item, boxes, analysis)
-                detector_times.append(time.perf_counter() - tick)
                 frames_processed += len(batch)
                 batch.clear()
 

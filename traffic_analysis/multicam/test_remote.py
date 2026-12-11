@@ -1,6 +1,7 @@
 """Remote inference contract, throttling and credential-handling regression checks."""
 import base64
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from email.message import Message
 from email.utils import format_datetime
@@ -47,6 +48,30 @@ class RemoteTests(unittest.TestCase):
         self.assertEqual([len(b) for b in boxes], [1, 1])
         self.assertEqual(boxes[0].data.shape, (1, 6))
 
+    def test_yolo_transport_encodes_original_dimensions_and_preserves_crop_source(self):
+        frame = self.frames()[0]
+        frame['image'] = np.random.default_rng(11).integers(0, 256, (80, 108, 3), dtype=np.uint8)
+        source = frame['image'].copy()
+        self.assertEqual(self.settings().yolo_transport, 'png')
+        for encoding in ('png', 'jpeg90'):
+            with self.subTest(encoding=encoding):
+                measured = []
+                if encoding == 'jpeg90':
+                    _, expected = cv2.imencode('.jpg', source, [cv2.IMWRITE_JPEG_QUALITY, 90])
+                else:
+                    _, expected = cv2.imencode('.png', source)
+
+                def service(url, key, body):
+                    item = body['frames'][0]
+                    self.assertEqual(item['mime_type'], 'image/jpeg' if encoding == 'jpeg90' else 'image/png')
+                    self.assertEqual(base64.b64decode(item['image_base64']), expected.tobytes())
+                    return self.response(body)
+
+                settings = replace(self.settings(), yolo_transport=encoding).validate()
+                YoloClient(settings, service, measured.append).predict_frames([frame])
+                np.testing.assert_array_equal(frame['image'], source)
+                self.assertEqual(measured, [expected.nbytes])
+
     def test_yolo_rejects_missing_duplicate_and_normalized_results(self):
         for kind in ('missing', 'duplicate', 'normalized', 'wrong_size', 'nan'):
             def transport(url, key, body):
@@ -65,14 +90,20 @@ class RemoteTests(unittest.TestCase):
             YoloClient(ModelSettings(), lambda *args: self.fail('must not call')).predict_frames(self.frames())
 
     def test_gemma_one_image_and_valid_json_class(self):
-        def transport(url, key, body):
-            self.assertEqual(body['model'], 'gemma4-12b')
-            self.assertEqual(len(body['messages'][0]['content']), 2)
-            self.assertEqual(body['response_format']['type'], 'json_schema')
-            return {'choices': [{'message': {'content': '{"vehicle":"truck"}'}}]}
-        result = GemmaClient(self.settings(), transport).classify(b'image')
-        self.assertEqual(result['gemma_class'], 'truck')
-        self.assertFalse(result['accuracy_evaluated'])
+        baseline = self.settings()
+        self.assertEqual(baseline.gemma_model, 'gemma4-12b')
+        for model in ('gemma4-12b', 'gemma4-12b-bf16'):
+            with self.subTest(model=model):
+                def transport(url, key, body):
+                    self.assertEqual(body['model'], model)
+                    self.assertEqual(len(body['messages'][0]['content']), 2)
+                    self.assertEqual(body['response_format']['type'], 'json_schema')
+                    return {'choices': [{'message': {'content': '{"vehicle":"truck"}'}}]}
+                settings = replace(baseline, gemma_model=model).validate()
+                result = GemmaClient(settings, transport).classify(b'image')
+                self.assertEqual(result['model'], model)
+                self.assertEqual(result['gemma_class'], 'truck')
+                self.assertFalse(result['accuracy_evaluated'])
 
     def test_gemma_rejects_invalid_class_without_echoing_content(self):
         def transport(*args):
@@ -103,11 +134,25 @@ class RemoteTests(unittest.TestCase):
 
     def test_retry_after_respected(self):
         headers = Message(); headers['Retry-After'] = '2'
-        failure = HTTPError('https://gemma.cerra.cloud/v1/usage', 429, 'busy', headers, io.BytesIO())
-        with patch.object(remote.HTTP, 'open', side_effect=[failure, io.BytesIO(b'{"daily_limit":0}')]), patch.object(remote.time, 'sleep') as sleep:
-            result = remote.request_json('https://gemma.cerra.cloud/v1/usage', 'test-key')
-        sleep.assert_called_once_with(2)
-        self.assertEqual(result['daily_limit'], 0)
+        url = 'https://gemma.cerra.cloud/v1/usage'
+        for code in (429, 502, 503, 504):
+            with self.subTest(code=code):
+                failure = HTTPError(url, code, 'busy', headers, io.BytesIO())
+                with patch.object(remote.HTTP, 'open', side_effect=[failure, io.BytesIO(b'{"daily_limit":0}')]), \
+                     patch.object(remote.time, 'sleep') as sleep:
+                    result = remote.request_json(url, 'test-key')
+                sleep.assert_called_once_with(2)
+                self.assertEqual(result['daily_limit'], 0)
+
+    def test_persistent_gateway_error_ends_inference_after_three_attempts(self):
+        url = 'https://yolo.cerra.cloud/v1/detect'
+        errors = [HTTPError(url, 502, 'upstream detail', {}, io.BytesIO()) for _ in range(3)]
+        with patch.object(remote.HTTP, 'open', side_effect=errors) as call, \
+             patch.object(remote.time, 'sleep') as sleep, self.assertRaises(RemoteServiceError) as caught:
+            remote.request_json(url, 'test-key', {'frames': []})
+        self.assertEqual(str(caught.exception), 'Remote service returned HTTP 502')
+        self.assertEqual(call.call_count, 3)
+        self.assertEqual([c.args[0] for c in sleep.call_args_list], [1, 2])
 
     def test_long_retry_after_date_does_not_retry_early(self):
         headers = Message(); headers['Retry-After'] = format_datetime(datetime.now(timezone.utc) + timedelta(minutes=5))
@@ -117,6 +162,10 @@ class RemoteTests(unittest.TestCase):
         self.assertEqual(call.call_count, 1); sleep.assert_not_called()
 
     def test_endpoint_allowlist_and_no_secret_repr(self):
+        with self.assertRaises(ValueError):
+            replace(self.settings(), yolo_transport='jpeg0').validate()
+        with self.assertRaises(ValueError):
+            replace(self.settings(), gemma_model='unavailable-model').validate()
         for url in ('http://gemma.cerra.cloud', 'https://example.org', 'https://gemma.cerra.cloud@evil.org', 'https://gemma.cerra.cloud/?key=x', 'https://127.0.0.1'):
             with self.subTest(url=url), self.assertRaises(ValueError): remote.cerra_url(url)
         self.assertNotIn('test-gemma-key', repr(self.settings()))

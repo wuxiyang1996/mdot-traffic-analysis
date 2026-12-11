@@ -5,6 +5,8 @@ __pycache__/
 .models/
 .runtime/
 **/access.json
+cerra-*-api-*.zip
+yolo-access-*.zip
 traffic_analysis/qwen_pilot/frames/
 traffic_analysis/agentic_runs/**/evidence/
 traffic_analysis/traffic_review_data/**/images/

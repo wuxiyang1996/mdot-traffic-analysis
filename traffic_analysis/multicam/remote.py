@@ -16,6 +16,14 @@ import numpy as np
 
 # One request at a time from this application, including probes and both models.
 INFERENCE_LOCK = threading.Lock()
+DEFAULT_GEMMA_MODEL = 'gemma4-12b'
+GEMMA_MODELS = (DEFAULT_GEMMA_MODEL, 'gemma4-12b-bf16')
+YOLO_ENDPOINT = 'https://yolo.cerra.cloud/v1/detect'
+YOLO_PROTOCOL = 'mdot-yolo-v1'
+YOLO_ENCODINGS = {
+    'png': ('.png', 'image/png', ()),
+    'jpeg90': ('.jpg', 'image/jpeg', (cv2.IMWRITE_JPEG_QUALITY, 90)),
+}
 VEHICLE_CLASSES = ('passenger_vehicle', 'truck', 'bus', 'motorcycle', 'uncertain')
 USER_AGENT = 'mdot-traffic-analysis/1.0 (+https://test.sites.cerra.cloud/)'
 
@@ -58,7 +66,7 @@ def request_json(url, api_key, body=None, timeout=90, attempts=3):
                     raise RemoteServiceError('Expected a JSON object from the service')
                 return data
         except error.HTTPError as exc:
-            if exc.code in (429, 503) and attempt + 1 < attempts:
+            if exc.code in (429, 502, 503, 504) and attempt + 1 < attempts:
                 hint = exc.headers.get('Retry-After')
                 try:
                     delay = float(hint) if hint is not None else 2 ** attempt
@@ -69,6 +77,7 @@ def request_json(url, api_key, body=None, timeout=90, attempts=3):
                         # Unknown retry semantics: fail instead of retrying before permitted.
                         raise RemoteServiceError('Service requested an unsupported retry delay') from None
                 if math.isfinite(delay) and 0 <= delay <= 30:
+                    exc.close()
                     time.sleep(delay)
                     continue
             raise RemoteServiceError(f'Remote service returned HTTP {exc.code}') from None
@@ -83,22 +92,25 @@ def request_json(url, api_key, body=None, timeout=90, attempts=3):
 class ModelSettings:
     gemma_key: str = ''
     gemma_base_url: str = 'https://gemma.cerra.cloud/v1'
-    gemma_model: str = 'gemma4-12b'
+    gemma_model: str = DEFAULT_GEMMA_MODEL
     yolo_key: str = ''
-    yolo_url: str = ''
-    yolo_protocol: str = ''
+    yolo_url: str = YOLO_ENDPOINT
+    yolo_protocol: str = YOLO_PROTOCOL
     yolo_batch: int = 1
+    yolo_transport: str = 'png'
 
     def validate(self):
         self.gemma_base_url = cerra_url(self.gemma_base_url)
-        if self.gemma_base_url != 'https://gemma.cerra.cloud/v1' or self.gemma_model != 'gemma4-12b':
-            raise ValueError('Gemma must use the supplied Cerra endpoint and model')
+        if self.gemma_base_url != 'https://gemma.cerra.cloud/v1' or self.gemma_model not in GEMMA_MODELS:
+            raise ValueError('Gemma requires the Cerra endpoint and a supported 12B model alias')
         if self.yolo_url:
             self.yolo_url = cerra_url(self.yolo_url)
-        if self.yolo_protocol not in ('', 'mdot-yolo-v1'):
+        if self.yolo_protocol not in ('', YOLO_PROTOCOL):
             raise ValueError('YOLO API contract is not supported; add and verify an adapter first')
         if type(self.yolo_batch) is not int or not 1 <= self.yolo_batch <= 16:
             raise ValueError('YOLO batch must be between 1 and 16')
+        if not isinstance(self.yolo_transport, str) or self.yolo_transport not in YOLO_ENCODINGS:
+            raise ValueError('YOLO transport must be png or jpeg90')
         for key in (self.gemma_key, self.yolo_key):
             if not isinstance(key, str) or any(c in key for c in '\r\n') or len(key) > 4096:
                 raise ValueError('Invalid model credential format')
@@ -106,8 +118,10 @@ class ModelSettings:
 
     def missing(self, include_gemma=True):
         missing = []
-        if not self.yolo_url or not self.yolo_key or self.yolo_protocol != 'mdot-yolo-v1':
+        if not self.yolo_url or self.yolo_protocol != YOLO_PROTOCOL:
             missing.append('yolo_endpoint')
+        if not self.yolo_key:
+            missing.append('yolo_key')
         if include_gemma and not self.gemma_key:
             missing.append('gemma_key')
         return missing
@@ -168,10 +182,11 @@ class DetectionBoxes:
 
 
 class YoloClient:
-    """Proposed mdot-yolo-v1 contract; enable only after Bo confirms the endpoint."""
-    def __init__(self, settings, transport=request_json):
+    """Client for Cerra's batched mdot-yolo-v1 detector."""
+    def __init__(self, settings, transport=request_json, record_payload_bytes=None):
         self.settings = settings
         self.transport = transport
+        self.record_payload_bytes = record_payload_bytes
 
     def predict_frames(self, frames):
         if self.settings.missing(include_gemma=False):
@@ -180,16 +195,19 @@ class YoloClient:
             raise ValueError('YOLO batch exceeds configured endpoint capacity')
         encoded = []
         expected = {}
+        payload_bytes = 0
+        extension, mime_type, options = YOLO_ENCODINGS[self.settings.yolo_transport]
         for item in frames:
             frame_id = f"{item['camera']}:{item['frame']}"
             if frame_id in expected or not math.isfinite(item['pts_s']):
                 raise ValueError('Duplicate frame identity or invalid source timestamp')
             height, width = item['image'].shape[:2]
-            ok, png = cv2.imencode('.png', item['image'])
+            ok, image = cv2.imencode(extension, item['image'], options)
             if not ok:
                 raise ValueError('Could not encode video frame')
+            payload_bytes += image.nbytes
             encoded.append({'frame_id': frame_id, 'camera_id': item['camera'], 'pts_s': item['pts_s'],
-                            'mime_type': 'image/png', 'image_base64': base64.b64encode(png).decode()})
+                            'mime_type': mime_type, 'image_base64': base64.b64encode(image).decode()})
             expected[frame_id] = (width, height)
         body = {'model': 'yolo11s', 'frames': encoded, 'parameters': {
             'imgsz': 640, 'rect': False, 'conf': .10, 'iou': .55, 'classes': [2, 3, 5, 7],
@@ -220,6 +238,8 @@ class YoloClient:
                 found[ident] = DetectionBoxes(rows)
             if found.keys() != expected.keys():
                 raise ValueError('Missing frame result')
-            return [found[ident] for ident in expected]
         except (KeyError, IndexError, TypeError, ValueError, OverflowError):
             raise RemoteServiceError('YOLO response did not match mdot-yolo-v1; no counts were inferred') from None
+        if self.record_payload_bytes is not None:
+            self.record_payload_bytes(payload_bytes)
+        return [found[ident] for ident in expected]

@@ -7,9 +7,11 @@ import mimetypes
 from pathlib import Path
 import time
 from urllib import error, request
-from zipfile import ZipFile
+from zipfile import ZipFile, is_zipfile
 
 BASE = 'https://test.sites.cerra.cloud'
+GEMMA_MODELS = ('gemma4-12b', 'gemma4-12b-bf16')
+YOLO_BASE = 'https://yolo.cerra.cloud/v1'
 
 
 class NoRedirect(request.HTTPRedirectHandler):
@@ -17,12 +19,55 @@ class NoRedirect(request.HTTPRedirectHandler):
         raise error.HTTPError(req.full_url, code, 'Unexpected container redirect', headers, fp)
 
 
+def read_access(path):
+    if is_zipfile(path):
+        with ZipFile(path) as bundle:
+            members = [member for member in bundle.infolist() if Path(member.filename).name == 'access.json'
+                       and '__MACOSX' not in Path(member.filename).parts]
+            if len(members) != 1 or members[0].file_size > 64 * 1024:
+                raise SystemExit('Expected one access.json of up to 64 KiB in the bundle')
+            data = bundle.read(members[0])
+    else:
+        if path.stat().st_size > 64 * 1024:
+            raise SystemExit('Expected an access JSON file of up to 64 KiB')
+        data = path.read_bytes()
+    access = json.loads(data)
+    if not isinstance(access, dict) or not isinstance(access.get('api_key'), str) or not access['api_key']:
+        raise SystemExit('Expected an api_key in the access file')
+    return access
+
+
+def container_json(req):
+    poll = req.get_method() == 'GET' and req.full_url == BASE + '/api/status'
+    attempts = 3 if poll else 1
+    opener = request.build_opener(NoRedirect())
+    for attempt in range(attempts):
+        try:
+            with opener.open(req, timeout=15 if poll else 180) as response:
+                return json.load(response)
+        except error.HTTPError as exc:
+            if exc.code not in (502, 503, 504) or attempt + 1 == attempts:
+                raise
+            exc.close()
+        except (error.URLError, TimeoutError, ConnectionError):
+            if attempt + 1 == attempts:
+                raise
+        time.sleep(2 ** attempt)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--gemma-bundle', type=Path)
-    parser.add_argument('--configure-yolo', action='store_true')
-    parser.add_argument('--yolo-url')
-    parser.add_argument('--yolo-batch', type=int, default=1)
+    parser.add_argument('--gemma-model', choices=GEMMA_MODELS,
+                        help='Select a 12B alias using the existing key. Omit to keep the current selection.')
+    yolo = parser.add_mutually_exclusive_group()
+    yolo.add_argument('--configure-yolo', action='store_true', help='Prompt for the YOLO key')
+    yolo.add_argument('--yolo-access', type=Path, help='Read the YOLO access JSON or ZIP in memory')
+    parser.add_argument('--yolo-url', default=YOLO_BASE + '/detect')
+    parser.add_argument('--yolo-batch', type=int, choices=range(1, 17), metavar='1..16',
+                        help='Maximum images per detection request. Omit to keep the current limit.')
+    parser.add_argument('--yolo-transport', choices=('png', 'jpeg90'),
+                        help='Image encoding for YOLO uploads. Omit to keep the current encoding.')
     parser.add_argument('--probe-image', type=Path)
     parser.add_argument('--capture-smoke', metavar='CAMERA_KEY')
     parser.add_argument('--run', nargs='+', metavar='CAMERA_KEY')
@@ -38,8 +83,7 @@ def main():
                      'Origin': BASE,
                      'User-Agent': 'mdot-traffic-analysis/1.0'})
         try:
-            with request.build_opener(NoRedirect()).open(req, timeout=180) as response:
-                value = json.load(response)
+            return container_json(req)
         except error.HTTPError as exc:
             detail = ''
             try:
@@ -54,7 +98,8 @@ def main():
             except (ValueError, AttributeError):
                 pass
             raise SystemExit(f'Container request failed: HTTP {exc.code} {detail[:200]}') from None
-        return value
+        except (error.URLError, TimeoutError, ConnectionError):
+            raise SystemExit('Container connection failed or timed out. Check /api/status for the current job.') from None
 
     def show(value):
         text = json.dumps(value, indent=2)
@@ -65,21 +110,27 @@ def main():
 
     fields = {}
     if args.gemma_bundle:
-        with ZipFile(args.gemma_bundle) as bundle:
-            matches = [name for name in bundle.namelist() if name.endswith('/access.json') or name == 'access.json']
-            if len(matches) != 1:
-                raise SystemExit('Expected one access.json inside the bundle')
-            access = json.loads(bundle.read(matches[0]))
-        if access['base_url'].rstrip('/') != 'https://gemma.cerra.cloud/v1' or access['model'] != 'gemma4-12b':
+        access = read_access(args.gemma_bundle)
+        if access['base_url'].rstrip('/') != 'https://gemma.cerra.cloud/v1' or access['model'] not in GEMMA_MODELS:
             raise SystemExit('Unexpected model endpoint in access bundle')
         secrets.append(access['api_key'])
-        fields.update(gemma_key=access['api_key'], gemma_base_url=access['base_url'], gemma_model=access['model'])
-    if args.configure_yolo:
-        if not args.yolo_url:
-            raise SystemExit('--configure-yolo requires the endpoint URL confirmed by Bo')
-        key = getpass.getpass('YOLO endpoint key (hidden): ')
+        fields.update(gemma_key=access['api_key'], gemma_base_url=access['base_url'])
+    if args.gemma_model:
+        fields['gemma_model'] = args.gemma_model
+    if args.configure_yolo or args.yolo_access:
+        if args.yolo_access:
+            access = read_access(args.yolo_access)
+            if access.get('base_url', '').rstrip('/') != YOLO_BASE or args.yolo_url != YOLO_BASE + '/detect':
+                raise SystemExit('Expected the Cerra YOLO v1 endpoint for this access file')
+            key = access['api_key']
+        else:
+            key = getpass.getpass('YOLO endpoint key (hidden): ')
         secrets.append(key)
-        fields.update(yolo_key=key, yolo_url=args.yolo_url, yolo_protocol='mdot-yolo-v1', yolo_batch=args.yolo_batch)
+        fields.update(yolo_key=key, yolo_url=args.yolo_url, yolo_protocol='mdot-yolo-v1')
+    if args.yolo_batch is not None:
+        fields['yolo_batch'] = args.yolo_batch
+    if args.yolo_transport is not None:
+        fields['yolo_transport'] = args.yolo_transport
     if fields:
         result = call('/api/admin/configure', fields)
         show({'analysis_state': result['analysis_state'], 'integrations': result['integrations'], 'missing': result['missing']})

@@ -1,77 +1,37 @@
-# CERRA host inference and CPU container handoff
+# CERRA traffic pilot on the shared RTX 5090
 
-Prepared December 11, 2026, from the current source, the December 8 measurements,
-Bo's message, and Xiyang's existing Gemma access package. No email was sent.
+On December 11, 2026, Bo confirmed the YOLO detection endpoint and two Gemma 4
+12B model aliases. Both services accept one request at a time from this pilot.
+The keys have no daily request cap. The [deployed application](https://test.sites.cerra.cloud/)
+captures CHART HLS, decodes and samples frames, tracks vehicles per camera,
+counts events and computes provisional speeds on CPU. YOLO processes sampled
+frames on the host. Gemma reviews one vehicle crop per freeway crossing. An
+intersection requires only YOLO detection and CPU entry counting.
 
-The existing app is https://test.sites.cerra.cloud/. Its container handles HLS
-capture, CPU decoding, independent per-camera tracking, counting, provisional
-speed estimation and presentation. GPU models belong to separate keyed host
-services. This deployment does not install PyTorch, Ultralytics or model weights
-inside the app container.
+## YOLO detection service
 
-## Information for Bo: YOLO
+Send authenticated `POST` requests to `https://yolo.cerra.cloud/v1/detect`
+using the YOLO access key. Bo confirmed support for `mdot-yolo-v1` with batches
+of 1 to 16 decoded images and boxes in original-image coordinates.
 
-| Item | Current implementation / requested host service |
+| Item | Pilot configuration |
 |---|---|
-| Model | Ultralytics **YOLO11s**, COCO object detector; not segmentation or a fine-tuned checkpoint |
-| Weights | `yolo11s.pt` from the official v8.3.0 assets release |
-| Checkpoint size | 19,313,732 bytes, verified locally |
-| Parameters | Approximately 9.4 million, per the official YOLO11 model table |
-| Reference library | `ultralytics==8.3.200`; use a PyTorch/CUDA runtime compatible with the 5090 host |
-| Precision | FP16 inference (`half=True`) |
-| Input | Uploaded decoded frames, normally 640 × 480 or 704 × 480; initially lossless PNG |
-| Preprocessing | `imgsz=640`, `rect=False`: letterbox to 640 × 640; return boxes in original image pixels |
-| Vehicle labels | COCO IDs 2 car, 3 motorcycle, 5 bus, 7 truck |
-| Postprocessing | `conf=0.10`, `iou=0.55`, `agnostic_nms=True`, `max_det=120` |
-| Batch | Request support for 1–16 images. Container default is 1 until server capacity and contract are confirmed |
-| Sampling | Current target is at most 10 frames/second/camera, using the actual source PTS |
-| Output | Per-frame bounding boxes, confidence and COCO class ID, preserving frame identity |
-| Host responsibility | Stateless GPU detection; the app retains tracking, counting lines, camera state and speed calibration |
+| Detector | Ultralytics YOLO11s COCO, FP16, approximately 9.4M parameters |
+| Reference checkpoint | `yolo11s.pt`, 19,313,732 bytes in our local baseline |
+| Reference library | `ultralytics==8.3.200` for the local baseline |
+| Hosted library | Bo's access package lists Ultralytics 8.4.75 and PyTorch 2.11.0+cu128, with the same checkpoint checksum |
+| Input | Lossless PNG by default, optional JPEG quality 90. Frames are typically 640 × 480 or 704 × 480, sampled at up to 10 FPS per camera using source timestamps |
+| Preprocessing | Square 640 × 640 letterbox (`imgsz=640`, `rect=false`) |
+| Vehicle classes | COCO IDs 2 car, 3 motorcycle, 5 bus, 7 truck |
+| Detection options | `conf=0.10`, `iou=0.55`, `agnostic_nms=true`, `max_det=120` |
+| Output | Frame ID, original image dimensions, bounding boxes, confidence and class ID |
 
-Checkpoint download:
-https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11s.pt
+The local baseline and hosted service use checkpoint SHA-256
+`85a76fe86dd8afe384648546b56a7a78580c7cb7b404fc595f97969322d502d5`.
+[Weights download](https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11s.pt) ·
+[Download verifier](prepare_detector.py) · [Model sizes](https://docs.ultralytics.com/models/yolo11/)
 
-SHA-256:
-`85a76fe86dd8afe384648546b56a7a78580c7cb7b404fc595f97969322d502d5`
-
-The repository's [download verifier](prepare_detector.py) pins this checksum.
-Model size reference: [Ultralytics YOLO11](https://docs.ultralytics.com/models/yolo11/).
-Use a dedicated Python/Ultralytics host inference service; this request does not
-assume YOLO is an Ollama model or that app containers have CUDA devices.
-
-## Request-volume estimates
-
-The current tested set has five cameras; four are enabled for live runs because
-I-495 / MD97 was unstable. These are sizing scenarios, **not a confirmed daily
-schedule or a claim that the shared GPU can sustain them**.
-
-`frames/day = cameras × sampled FPS × active seconds/day`
-
-| Cameras | Sampling target | Active time/day | Frames/day = single-image requests/day | Ideal full batch-16 requests/day |
-|---:|---:|---:|---:|---:|
-| 4 | 10 FPS | 1 hour | 144,000 | 9,000 |
-| 5 | 10 FPS | 1 hour | 180,000 | 11,250 |
-| 4 | 10 FPS | 24 hours | 3,456,000 | 216,000 |
-| 5 | 10 FPS | 24 hours | 4,320,000 | 270,000 |
-
-While active, four/five cameras mean 40/50 images per second. With completely
-filled batch-16 requests, that is 2.5/3.125 HTTP requests per second. Partial
-batches at HLS boundaries increase request count; variable source FPS and gaps
-can reduce delivered images. Batching reduces HTTP overhead, not the amount of
-image inference. Start with short bounded runs and measure the shared host with
-Gemma and the website assistant active before choosing a daily schedule.
-
-The container exposes 10–60 second analysis runs, one run at a time. It does not
-automatically start a continuous or daily workload. Capture-only checks use one
-camera for 10–15 seconds and invoke no model endpoint.
-
-## Proposed YOLO API contract: mdot-yolo-v1
-
-The YOLO endpoint is not yet provided. The following adapter contract is a
-proposal for Bo to implement or amend, not an assertion about an existing API.
-If his endpoint differs, adapt and test the client before enabling it.
-
-A keyed POST accepts:
+Example `mdot-yolo-v1` request body with the image payload abbreviated:
 
 ```json
 {
@@ -87,7 +47,7 @@ A keyed POST accepts:
 }
 ```
 
-Expected response (illustrative values):
+Example response with one detection:
 
 ```json
 {
@@ -99,83 +59,80 @@ Expected response (illustrative values):
 }
 ```
 
-The client rejects missing or duplicate frame IDs, wrong dimensions, non-finite
-values and incompatible coordinates instead of converting failures to zero
-vehicles. Per-image empty detections must be an explicit successful result.
-The service should return 429/503 with `Retry-After` on overload. The client has
-bounded retries, no authorization-error retries and one in-flight inference
-request application-wide. It does not provide a global scheduler for other
-apps on Bo's host; the provider sets any cross-service capacity policy.
+A successfully processed empty frame returns an empty `detections` list. The
+client checks frame identity, dimensions, labels and box coordinates. It also
+serializes both services within the app and bounds retries on 429/502/503/504.
 
-## Gemma integration
+## Sizing the camera pilot
 
-The supplied package was read directly from the user-provided zip without
-extracting its access file. An authenticated check on December 11 returned
-`gemma4-12b` from `/v1/models` and `daily_limit: 0` from `/v1/usage`. The older
-2,000/day limit in the package README is superseded by the live usage response
-and Bo's message.
+Bo measured approximately **447 images/s (26,820 images/min)** at batch 16 with
+640 × 480 frames and the GPU otherwise idle. This measures YOLO under those
+conditions. End-to-end throughput also depends on HLS delivery, CPU decoding,
+PNG upload, service latency, tracking, Gemma vehicle reviews and concurrent use
+of the host by the website assistant.
 
-The deployed CPU container also successfully called `/v1/usage` and performed
-one image classification on December 11. That request returned `uncertain` in
-6.142 seconds including network/service time; it verifies connectivity and
-schema compatibility, not accuracy or sustained throughput. A separate
-capture-only check decoded 300 frames / 10 seconds from I-95. See the
-[deployment verification](../../webcam_site/CONTAINER.md#deployment-verification--december-11-2026).
+Five cameras were tested locally. Four are enabled for live runs because I-495 /
+MD97 had source interruptions. At 10 FPS each, four active cameras require up
+to 2,400 sampled frames/min and five require up to 3,000. Daily volume depends
+on the active hours. HTTP request estimates below assume full batches of 16.
 
-- Base URL: `https://gemma.cerra.cloud/v1`; OpenAI-compatible chat completions.
-- The app sends one vehicle crop per request and enforces one in-flight model
-  call. The API's four-image limit is not permission to make four parallel calls.
-- It uses the supplied JSON-schema response format with five vehicle classes.
-  Intersections do not call Gemma.
-- A zero daily limit means no daily cap, not unlimited concurrency or throughput.
-- The alias does not establish the server's exact weights or quantization.
-  Confirm those with Bo before comparing with local 12B BF16 measurements.
-- Remote JSON generation is different from the local classifier's candidate
-  next-token scoring. The December 8 throughput and label-agreement results do
-  not establish remote endpoint performance or equivalence.
-- Host GPU memory is reported as unavailable (`null`), never as zero or as the
-  local dual-A5000 result. Measuring shared 5090 VRAM requires host telemetry.
+| Cameras | Active time/day | Frames/day (also requests at batch 1) | Requests/day at full batch 16 |
+|---:|---:|---:|---:|
+| 4 | 1 hour | 144,000 | 9,000 |
+| 5 | 1 hour | 180,000 | 11,250 |
+| 4 | 24 hours | 3,456,000 | 216,000 |
+| 5 | 24 hours | 4,320,000 | 270,000 |
 
-## Draft reply to Bo
+Partial batches at segment boundaries increase request count. Source gaps and
+lower camera frame rates reduce delivered images. Bo's pilot sequence starts
+with one camera for 10–60 seconds at batch 1, then the same camera at batch 16.
+Record processed frames/min, reviews/min, observed video duration, request and
+segment latencies, and host load when available. Include normal shared use by
+Gemma and the website assistant when sizing a larger deployment. Use the
+[container runbook](../../webcam_site/CONTAINER.md) to configure the pilot.
+For the measured serial PNG throughput, see the [CERRA live pilot results](CERRA_YOLO_PILOT_20261211.md).
 
-Subject: YOLO11s details for the Maryland traffic pilot
+## Gemma 4 12B services and memory
 
-Hi Bo,
+The OpenAI-compatible endpoint `https://gemma.cerra.cloud/v1` accepts either
+model alias with the same Gemma key. Q4 is the production default. The app
+uploads one vehicle crop per request and asks for a JSON vehicle class. Its
+local December 8 baseline used a BF16 base checkpoint and candidate-token
+scoring. Model format, checkpoint provenance, prompt, runtime and output method
+all matter when comparing those results.
 
-Thanks for clarifying the setup and removing the Gemma daily cap. I confirmed
-that the existing key works and `/v1/usage` reports `daily_limit: 0`. We will keep
-Gemma requests serial. The CPU app is now deployed at
-https://test.sites.cerra.cloud/; Gemma image input and CHART capture both passed
-smoke tests from inside the container. Full analysis is waiting for YOLO.
+| Bo's host measurement on December 11 | `gemma4-12b` (production) | `gemma4-12b-bf16` (comparison) |
+|---|---|---|
+| Ollama model | `gemma4:12b`, Gemma 4 12B base, Q4_K_M GGUF (11.9B parameters, ~7.6 GB file) | `gemma4:12b-bf16`, `ggml-org/gemma-4-12B-it-GGUF`, BF16 GGUF and BF16 vision projector |
+| VRAM at `num_ctx=2048` | 7.5 GiB | 22.8 GiB |
+| Warm time per image, direct Ollama | 0.24–0.32 s | 0.26–0.42 s |
+| First load, direct test | 3.9 s | 6.4 s |
+| Approximate first call after switching at the gateway | 4 s | 12 s |
 
-For YOLO, we currently use the standard Ultralytics YOLO11s detection checkpoint
-(`yolo11s.pt`, approximately 9.4M parameters), with FP16 inference at 640 × 640.
-Our reference version is Ultralytics 8.3.200. We only need vehicle classes: car,
-motorcycle, bus and truck.
+At gateway context length 8192, Bo loaded BF16 and observed about 2.4 GiB free
+on the shared 32 GiB RTX 5090. Bo reports that only one of the two Gemma models
+can reside in VRAM at a time. Group comparisons by alias and record the first
+call in each pass separately from subsequent calls. The container reports
+`gpu_memory_gib: null` because it cannot observe the host GPU. Bo's figures
+apply to his runs and context settings.
 
-The endpoint would receive decoded frames as uploaded images, rather than
-owning an HLS stream. The source frames are typically 640 × 480 or 704 × 480.
-Our Cerra app container will handle HLS capture, decoding, tracking, counts and
-provisional speeds on CPU; the host service only needs to return detection
-boxes, scores and class IDs in original-image coordinates. Batch support for
-up to 16 frames would be helpful, subject to the shared GPU's headroom.
+Bo's direct Ollama comparison used the same three images, one-word prompt,
+temperature 0 and `num_ctx=2048` for both aliases.
 
-Our pilot currently has four working cameras, with a five-camera test set, at a
-sampling target of up to 10 FPS per camera. For sizing, one hour of testing per
-day would mean 144,000–180,000 images/day, or approximately 9,000–11,250 requests
-with full batches of 16. Continuous operation would be much larger: 3.46–4.32M
-images/day. These are planning estimates; we would start with short bounded
-runs and agree on a safe rate before continuous operation.
+| Image | Q4 | BF16 | Image content reported by Bo |
+|---|---|---|---|
+| `bus.jpg` | bus | bus | Clearly visible bus |
+| `vehicle_type_evidence.jpg` | truck | uncertain | Nine-panel collage without a single main vehicle |
+| `video_reference.jpg` | truck | car | Nighttime road with essentially no vehicle visible |
 
-Could you share the YOLO endpoint, its accepted batch size and request/response
-format when ready? A recommended rate while Gemma and the website assistant
-are active would also help. Could you also confirm the weights/quantization
-behind the `gemma4-12b` alias so we can compare it correctly with our local BF16
-baseline?
+The models agreed on the only clear vehicle in Bo's three-image check. In our
+separate test on 12 freeway crossing crops, the aliases returned the same
+label on seven. Class accuracy requires independent reference labels.
+[Paired outputs, timings and sampling](CERRA_GEMMA_AB_20261211.md). Bo describes
+the default as a base checkpoint and the BF16 source as instruction-tuned,
+so the endpoint aliases alone cannot isolate the effect of quantization.
 
-Weights: https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11s.pt
-Technical handoff and proposed API contract:
-https://github.com/wuxiyang1996/mdot-traffic-analysis/blob/main/traffic_analysis/multicam/CERRA_HANDOFF.md
-
-Best,
-Xiyang
+The first container check on December 11 returned `daily_limit: 0` from Gemma,
+classified one crop as `uncertain` in 6.142 seconds and decoded 300 I-95 frames
+from 10 seconds of source video. The timings include network and service time.
+[Deployment verification](../../webcam_site/CONTAINER.md#deployment-verification--december-11-2026)
