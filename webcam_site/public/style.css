@@ -173,3 +173,28 @@ select{appearance:none;background:#fff url("data:image/svg+xml,%3Csvg xmlns='htt
 #continue-feedback{color:var(--muted);margin-top:5px}
 #live-session-count{font-weight:550}
 @media(min-width:621px){.map-cards:has(#live-metrics:not([hidden])){grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.pilot-results{max-width:1560px}
+.pilot-intro{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;margin-bottom:24px}
+.pilot-intro h1{font-size:clamp(2.25rem,4vw,3.6rem);font-weight:500;letter-spacing:-.06em;line-height:1.05;margin:7px 0 12px}
+#pilot-datetime,#pilot-summary,#pilot-message,.pilot-camera-note,.pilot-preview figcaption{color:var(--muted);font-size:.875rem}
+#pilot-summary{margin-top:4px}
+#pilot-round #round-controls{margin:0;padding:0;border:0;text-align:right}
+.pilot-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:start}
+.pilot-camera{padding:16px;min-width:0}
+.pilot-kind{font-size:.72rem}
+.pilot-name{font-weight:550;font-size:1.04rem;line-height:1.3;min-height:2.6em;margin:4px 0 12px;letter-spacing:-.02em}
+.pilot-preview img{display:block;width:100%;aspect-ratio:4/3;object-fit:contain;background:#191b1b}
+.pilot-preview figcaption{font-size:.76rem;margin-top:4px}
+.pilot-card-metrics{margin-top:13px;color:var(--muted);font-size:.875rem;line-height:1.45}
+.pilot-card-metrics .section-head{margin-bottom:5px}
+.pilot-card-metrics .chip{white-space:normal}
+.pilot-card-metrics .chip[data-fresh="false"]{color:#6c501d;background:#faf4e6;border-color:#e1d6b9}
+.pilot-card-metrics .live-count{color:var(--ink);margin-bottom:3px}
+.pilot-card-metrics p+p{margin-top:4px}
+.pilot-card-metrics details{border-top:1px solid var(--line);margin-top:10px;padding-top:7px}
+.pilot-card-metrics summary{color:var(--accent);font-weight:550;cursor:pointer;padding:4px 0}
+.pilot-card-metrics summary:focus-visible{outline:3px solid #137e9b;outline-offset:2px}
+.pilot-archive-link{margin-top:22px}
+@media(max-width:1100px){.pilot-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){.pilot-intro{display:block}.pilot-intro #round-controls{margin-top:14px;text-align:left}.pilot-cards{grid-template-columns:1fr}.pilot-name{min-height:0}.mast nav{flex-wrap:wrap}}

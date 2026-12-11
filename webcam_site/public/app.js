@@ -1,7 +1,8 @@
 "use strict";
 
 const byId = id => document.getElementById(id);
-const pages = ["workspace", "pilot", "sources"];
+const pages = ["workspace", "pilot", "archive", "sources"];
+const pilotCards = new Map();
 const pageLinks = [...document.querySelectorAll("[data-page]")];
 const archiveById = new Map(cameras.map(camera => [camera.cameraId, camera]));
 let catalog = [], filtered = [], selectedId = cameras[0].cameraId;
@@ -77,7 +78,7 @@ function showCamera(camera, focusMap = false) {
   const archiveAction = byId("cam-archive");
   archiveAction.hidden = !archive;
   if (archive) {
-    archiveAction.href = archive.role === "pilot" ? "#pilot" : archive.sampleUrl;
+    archiveAction.href = archive.role === "pilot" ? "#archive" : archive.sampleUrl;
     archiveAction.textContent = archive.role === "pilot" ? "View pilot footage" : "Open recorded clip";
     archiveAction.target = archive.role === "pilot" ? "_self" : "_blank";
     archiveAction.rel = "noopener noreferrer";
@@ -190,7 +191,11 @@ function showPage() {
     if (link.dataset.page === page) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
-  if (page !== "pilot") byId("pilot-video").pause();
+  const controlPage = page === "pilot" ? "pilot" : "workspace";
+  byId(controlPage + "-round").append(byId("round-controls"));
+  byId(controlPage + "-summary").append(byId("analysis-summary"));
+  if (page !== "archive") byId("pilot-video").pause();
+  showAnalysisStatus();
   if (page === "workspace" && map) requestAnimationFrame(() => {map.invalidateSize();});
   document.title = pageLinks.find(link => link.dataset.page === page).textContent + " · Maryland Traffic Observatory · CERRA";
 }
@@ -247,9 +252,9 @@ function ageText(seconds) {
   return Math.floor(seconds / 86400) + "d ago";
 }
 
-function showLivePreview(job, key, camera) {
-  const preview = byId("live-preview");
-  const image = byId("live-frame");
+function showLivePreview(job, key, camera, preview = byId("live-preview"), name = byId("cam-name").textContent) {
+  const image = preview.querySelector("img");
+  const caption = preview.querySelector("figcaption");
   const version = camera?.preview_updated_at;
   const url = job && version ? "api/live-preview/" + encodeURIComponent(job.id) + "/" + encodeURIComponent(key) + ".jpg?v=" + encodeURIComponent(version) : "";
   if (!url) {
@@ -262,24 +267,24 @@ function showLivePreview(job, key, camera) {
   if (image.getAttribute("src") === url) return;
   image.hidden = true;
   preview.hidden = true;
-  const name = byId("cam-name").textContent;
   image.onload = () => {
     if (image.getAttribute("src") !== url) return;
     image.alt = "Last analyzed video frame from " + name;
     const time = new Date(version).toLocaleTimeString("en-US", {timeZone: "America/New_York", timeZoneName: "short"});
-    byId("live-caption").textContent = "Last analyzed frame · Published " + time;
+    caption.textContent = "Last analyzed frame · Published " + time;
     image.hidden = preview.hidden = false;
   };
   image.onerror = () => {
     if (image.getAttribute("src") !== url) return;
-    byId("live-caption").textContent = "Analyzed frame unavailable";
+    caption.textContent = "Analyzed frame unavailable";
     preview.hidden = false;
     image.removeAttribute("src");
   };
   image.src = url;
 }
 
-function showLiveMetrics(job, camera, key, kind) {
+function showLiveMetrics(job, camera, key, kind, prefix = "") {
+  const field = id => byId(prefix + id);
   const hasCount = Number.isInteger(camera?.count);
   const isolatedFrames = !hasCount && camera?.sampled_frames > 0 && camera.observed_seconds === 0;
   const age = secondsSince(camera?.updated_at);
@@ -294,15 +299,15 @@ function showLiveMetrics(job, camera, key, kind) {
     else if (!hasCount) state = "Awaiting analyzed video";
     else if (age === null || sourceAge === null || age >= 60 || sourceAge >= 60) state = "Delayed results";
   }
-  byId("live-state").textContent = state;
-  byId("live-state").dataset.fresh = String(state === "Monitoring");
-  byId("live-count").textContent = hasCount ? camera.count.toLocaleString("en-US") : "—";
+  field("live-state").textContent = state;
+  field("live-state").dataset.fresh = String(state === "Monitoring");
+  field("live-count").textContent = hasCount ? camera.count.toLocaleString("en-US") : "—";
   const intersection = kind === "intersection";
   const noun = intersection ? (camera?.count === 1 ? "entry" : "entries") : (camera?.count === 1 ? "crossing" : "crossings");
   const session = job.live_session;
-  byId("live-title").textContent = session ? "Stream metrics · Round " + session.round : "Stream metrics";
-  byId("live-noun").textContent = "observed " + noun + (session ? " this round" : "");
-  const sessionCount = byId("live-session-count");
+  field("live-title").textContent = session ? "Stream metrics · Round " + session.round : "Stream metrics";
+  field("live-noun").textContent = "observed " + noun + (session ? " this round" : "");
+  const sessionCount = field("live-session-count");
   sessionCount.hidden = !(session?.round > 1);
   if (!sessionCount.hidden) {
     const prior = session.prior_counts?.[key];
@@ -317,17 +322,17 @@ function showLiveMetrics(job, camera, key, kind) {
   const coverage = camera?.observed_seconds;
   const elapsed = job.result?.elapsed_seconds;
   const span = Number.isFinite(elapsed) ? " over " + duration(Math.floor(elapsed)) + " of monitoring" : "";
-  byId("live-coverage").textContent = hasCount && Number.isFinite(coverage)
+  field("live-coverage").textContent = hasCount && Number.isFinite(coverage)
     ? coverage.toFixed(1) + " s of video analyzed" + span + " · " + segments + (segments === 1 ? " segment" : " segments")
     : "No video analyzed yet";
   if (isolatedFrames) {
     const n = camera.sampled_frames;
-    byId("live-coverage").textContent = n + (n === 1 ? " isolated frame analyzed" : " isolated frames analyzed") + " · 0 s of continuous footage. Counting needs consecutive frames.";
+    field("live-coverage").textContent = n + (n === 1 ? " isolated frame analyzed" : " isolated frames analyzed") + " · 0 s of continuous footage. Counting needs consecutive frames.";
   }
   const gaps = camera?.gaps ?? 0;
   const skipped = camera?.skipped_segments ?? 0;
-  byId("live-gaps").textContent = gaps + (gaps === 1 ? " tracking gap" : " tracking gaps") + " · " + skipped + (skipped === 1 ? " segment skipped" : " segments skipped") + " · " + (camera?.rejected_segments ?? 0) + " rejected";
-  const flow = byId("live-flow"), types = byId("live-types"), speed = byId("live-speed");
+  field("live-gaps").textContent = gaps + (gaps === 1 ? " tracking gap" : " tracking gaps") + " · " + skipped + (skipped === 1 ? " segment skipped" : " segments skipped") + " · " + (camera?.rejected_segments ?? 0) + " rejected";
+  const flow = field("live-flow"), types = field("live-types"), speed = field("live-speed");
   flow.hidden = types.hidden = speed.hidden = intersection || !hasCount;
   if (!flow.hidden) {
     flow.textContent = Number.isFinite(camera.flow_vehicles_per_minute) ? camera.flow_vehicles_per_minute.toFixed(1) + " crossings per observed minute" : "Flow unavailable";
@@ -345,12 +350,80 @@ function showLiveMetrics(job, camera, key, kind) {
     if (received !== null) timing.push("Last HLS segment received " + ageText(received));
   }
   if (camera?.last_error) timing.push(camera.last_error);
-  byId("live-timing").textContent = timing.join(" · ");
-  byId("live-timing").hidden = !timing.length;
-  showLivePreview(job, key, camera);
+  field("live-timing").textContent = timing.join(" · ");
+  field("live-timing").hidden = !timing.length;
+}
+
+function buildPilotCard(key) {
+  const card = byId("pilot-card-template").content.firstElementChild.cloneNode(true);
+  const metrics = byId("live-metrics").cloneNode(true);
+  const details = document.createElement("details");
+  const summary = document.createElement("summary");
+  summary.textContent = "Additional metrics";
+  details.append(summary);
+  for (const id of ["live-gaps", "live-flow", "live-timing"]) {
+    details.append(metrics.querySelector("#" + id));
+  }
+  metrics.append(details);
+  const prefix = "pilot-" + key + "-";
+  for (const node of [metrics, ...metrics.querySelectorAll("[id]")]) node.id = prefix + node.id;
+  metrics.querySelector(".section-head h2").hidden = true;
+  metrics.removeAttribute("aria-labelledby");
+  metrics.className = "pilot-card-metrics";
+  metrics.hidden = false;
+  card.querySelector(".pilot-values").append(metrics);
+  byId("pilot-cards").append(card);
+  return card;
+}
+
+function showPilotResults() {
+  const job = backendStatus?.job;
+  const live = job?.mode === "live";
+  const timestamp = live && (job.finished_at || job.started_at);
+  const date = byId("pilot-datetime");
+  date.hidden = !timestamp || !Number.isFinite(Date.parse(timestamp));
+  if (!date.hidden) {
+    const formatted = new Date(timestamp).toLocaleString("en-US", {timeZone: "America/New_York", timeZoneName: "short", year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit"});
+    date.textContent = (job.finished_at ? "Round ended " : "Round started ") + formatted;
+  }
+  const cameras = (backendStatus?.pilot_cameras || []).filter(camera => camera.enabled);
+  const message = byId("pilot-message");
+  message.hidden = live && cameras.length > 0;
+  if (!message.hidden) {
+    if (statusUnavailable) message.textContent = "Camera results are unavailable. Retrying…";
+    else if (!backendStatus) message.textContent = "Loading camera results…";
+    else message.textContent = cameras.length ? "No live round to display." : "No pilot cameras enabled.";
+  }
+  for (const [key, card] of pilotCards) {
+    if (!cameras.some(camera => camera.key === key)) {card.remove(); pilotCards.delete(key);}
+  }
+  for (const pilot of cameras) {
+    if (!pilotCards.has(pilot.key)) pilotCards.set(pilot.key, buildPilotCard(pilot.key));
+    const card = pilotCards.get(pilot.key);
+    const directoryCamera = catalog.find(camera => camera.id === pilot.id);
+    const name = directoryCamera?.name || pilot.key;
+    const source = card.querySelector(".pilot-source");
+    source.hidden = !directoryCamera?.url;
+    if (directoryCamera?.url) source.href = directoryCamera.url;
+    card.querySelector(".pilot-name").textContent = name;
+    card.querySelector(".pilot-kind").textContent = pilot.kind === "freeway" ? "Freeway" : "Intersection";
+    const tracked = live && job.camera_keys.includes(pilot.key);
+    const camera = tracked ? job.result?.cameras?.[pilot.key] : null;
+    card.querySelector(".pilot-values").hidden = !tracked;
+    const note = card.querySelector(".pilot-camera-note");
+    note.hidden = tracked;
+    if (!tracked) note.textContent = live ? "Outside this round" : "No live observation";
+    showLivePreview(job, pilot.key, camera, card.querySelector("figure"), name);
+    if (tracked) showLiveMetrics(job, camera, pilot.key, pilot.kind, "pilot-" + pilot.key + "-");
+  }
 }
 
 function showAnalysisStatus() {
+  if (!byId("pilot-view").hidden) {
+    showPilotResults();
+    return;
+  }
+  if (byId("workspace-view").hidden) return;
   const output = byId("cam-analysis");
   output.hidden = true;
   const job = backendStatus?.job;
@@ -359,7 +432,9 @@ function showAnalysisStatus() {
   byId("archived-card").hidden = !!liveCamera;
   byId("camera-selection").classList.toggle("monitoring", !!liveCamera);
   if (liveCamera) {
-    showLiveMetrics(job, job.result?.cameras?.[liveCamera.key], liveCamera.key, liveCamera.kind);
+    const camera = job.result?.cameras?.[liveCamera.key];
+    showLiveMetrics(job, camera, liveCamera.key, liveCamera.kind);
+    showLivePreview(job, liveCamera.key, camera);
     return;
   }
   showLivePreview(null);

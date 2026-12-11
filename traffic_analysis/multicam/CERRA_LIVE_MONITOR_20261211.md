@@ -55,7 +55,7 @@ At 4 sampled FPS, the worker analyzed **262 frames in 120.48 wall seconds (130.4
 
 The status observer captured 14 distinct camera updates. Receipt-to-count latency was **6.99 s median**, **13.21 s P95**. The median interval between consecutive updates observed on the same camera was **33.16 s**.
 
-Coverage is partial on the shared host. Counts include only observed events, and the round has no independent count or speed accuracy measurement. Individual camera snapshots and the continuation button remain available at the [pilot map](https://test.sites.cerra.cloud/).
+Coverage is partial on the shared host. Counts include only observed events, and the round has no independent count or speed accuracy measurement. Individual camera snapshots and the continuation button remain available on the [Pilot results page](https://test.sites.cerra.cloud/#pilot).
 
 ## Continuation verification
 

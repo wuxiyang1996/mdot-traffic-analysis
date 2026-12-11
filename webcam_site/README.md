@@ -1,11 +1,13 @@
 # Maryland traffic observatory
 
-Public site: https://test.sites.cerra.cloud/
+The [pilot results page](https://test.sites.cerra.cloud/#pilot) opens the latest
+monitoring round. It shows the four active cameras together, their analyzed
+frames, observed counts and coverage. After a two-minute round finishes,
+**Continue for 2 minutes** resumes collection on the same cameras.
 
-The workspace shows the CHART cameras enabled for the Maryland traffic pilot.
-The map, search, region/route filters and mobile selector share this list. The
-December 3 archive, pilot video, counts, provisional speeds and methods pages
-remain available. Only code, documentation and asset metadata are tracked in Git.
+The [workspace map](https://test.sites.cerra.cloud/#workspace) provides camera
+locations, search and route filters. The [December 3 archive](https://test.sites.cerra.cloud/#archive)
+contains the recorded I-95 pilot video, lane counts and provisional speeds.
 
 ## Run locally
 

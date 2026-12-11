@@ -21,6 +21,7 @@
     <nav aria-label="Workspace pages">
       <a href="#workspace" data-page="workspace" aria-current="page">Workspace</a>
       <a href="#pilot" data-page="pilot">Pilot results</a>
+      <a href="#archive" data-page="archive">Archive</a>
       <a href="#sources" data-page="sources">Data &amp; methods</a>
     </nav>
   </header>
@@ -32,11 +33,11 @@
           <h1>Maryland traffic <br>observatory</h1>
           <p>Select a pilot camera to see its latest traffic analysis.</p>
           <div class="capture">Camera locations · <time id="catalog-date">Loading</time></div>
-          <div id="round-controls" hidden>
+          <div id="workspace-round"><div id="round-controls" hidden>
             <p id="round-label" role="status"></p>
             <button id="continue-live" type="button" hidden disabled>Continue for 2 minutes</button>
             <p id="continue-feedback" role="status" hidden></p>
-          </div>
+          </div></div>
         </div>
         <div class="filters">
           <label class="sr" for="camera-search">Search cameras</label>
@@ -92,14 +93,32 @@
             <div class="lane-body"><div><strong>675</strong><span>crossing events</span></div>
               <div class="spark" aria-label="L1 51, L2 89, L3 174, L4 223, L5 138 crossing events" role="img"><i style="--h:23%">1</i><i style="--h:40%">2</i><i style="--h:78%">3</i><i style="--h:100%">4</i><i style="--h:62%">5</i></div>
             </div>
-            <a class="card-link" href="#pilot">Explore recorded results</a>
+            <a class="card-link" href="#archive">Explore recorded results</a>
           </article>
         </div>
-        <div class="attribution"><span>Camera locations · MDOT CHART</span><span><span id="analysis-status" role="status">Live analysis · Checking service status</span><span id="analysis-throughput"></span></span></div>
+        <div class="attribution"><span>Camera locations · MDOT CHART</span><span id="workspace-summary"><span id="analysis-summary"><span id="analysis-status" role="status">Live analysis · Checking service status</span><span id="analysis-throughput"></span></span></span></div>
       </section>
     </section>
-    <section id="pilot-view" class="report view" hidden aria-labelledby="pilot-title">
-      <header class="report-head"><p class="eyebrow">I-95 / Camera 403028</p><h1 id="pilot-title">Detection pilot</h1><p>Five near-side lanes south of the I-195 interchange, observed across 27 nighttime clips.</p></header>
+    <section id="pilot-view" class="report pilot-results view" hidden aria-labelledby="pilot-title">
+      <header class="pilot-intro">
+        <div><p class="eyebrow">MDOT CHART / Traffic cameras</p><h1 id="pilot-title">Pilot results</h1><p id="pilot-datetime" hidden></p><p id="pilot-summary"></p></div>
+        <div id="pilot-round"></div>
+      </header>
+      <p id="pilot-message" role="status">Loading camera results…</p>
+      <div id="pilot-cards" class="pilot-cards"></div>
+      <a class="card-link pilot-archive-link" href="#archive">Open the December 3 I-95 archive</a>
+      <template id="pilot-card-template">
+        <article class="pilot-camera panel">
+          <header><p class="eyebrow pilot-kind"></p><h2 class="pilot-name"></h2></header>
+          <figure class="pilot-preview" hidden><img alt="" hidden><figcaption></figcaption></figure>
+          <p class="pilot-camera-note" hidden></p>
+          <div class="pilot-values"></div>
+          <a class="card-link pilot-source" target="_blank" rel="noopener noreferrer" hidden>Open camera on CHART</a>
+        </article>
+      </template>
+    </section>
+    <section id="archive-view" class="report view" hidden aria-labelledby="archive-title">
+      <header class="report-head"><p class="eyebrow">December 3, 2026 / Camera 403028</p><h1 id="archive-title">I-95 pilot archive</h1><p>Five near-side lanes south of the I-195 interchange, observed across 27 nighttime clips.</p></header>
       <div class="report-grid">
         <figure class="video-card panel"><video id="pilot-video" controls playsinline preload="none" poster="media/pilot-frame.webp" aria-label="Annotated I-95 traffic camera footage, without audio"><source src="media/pilot-clip.mp4" type="video/mp4"></video><figcaption><strong>Lane crossings on I-95</strong><span>Clip 001 · 00:38–00:54 · Silent, annotated footage</span></figcaption></figure>
         <article class="results-card panel"><p class="eyebrow">21-minute observation</p><h2>Crossings by lane</h2><p>Each crossing records a detector trigger at the counting line. A vehicle can produce multiple triggers.</p><div class="lane-table">
@@ -115,7 +134,7 @@
       <div class="source-grid">
         <article class="text-card panel"><p class="eyebrow">Capture</p><h2>Nighttime video archive</h2><p>The archive contains 100 clips recorded on December 3, 2026, across I-95, I-495 and I-695. Cameras recorded concurrently. The 72 minutes and 9 seconds of footage sum the durations of individual clips.</p><a class="card-link" href="data/video_index.csv" download>Download the 100-clip index (CSV)</a><a class="card-link" href="https://huggingface.co/datasets/IntelligenceLab/mdot-traffic-videos">Open public video dataset</a></article>
         <article class="text-card panel"><p class="eyebrow">Counting</p><h2>Vehicle crossings and flow</h2><p>At camera 403028, the detector follows vehicles to a counting line in each near-side lane. L1 is the auxiliary lane, and L5 borders the median. Hourly flow scales each lane’s crossing count by its observed duration.</p><a class="card-link" href="https://github.com/wuxiyang1996/mdot-traffic-analysis">Open study repository</a></article>
-        <article class="text-card panel"><p class="eyebrow">Validation</p><h2>Manual count comparison</h2><p>On held-out clip 018, the detector matched 20 of 21 manually observed crossings. It missed one crossing and produced no unmatched automated events. All 20 matches agreed on lane.</p><a class="card-link" href="#pilot">View pilot results</a></article>
+        <article class="text-card panel"><p class="eyebrow">Validation</p><h2>Manual count comparison</h2><p>On held-out clip 018, the detector matched 20 of 21 manually observed crossings. It missed one crossing and produced no unmatched automated events. All 20 matches agreed on lane.</p><a class="card-link" href="#archive">View archived pilot results</a></article>
         <article class="text-card panel"><p class="eyebrow">Sources</p><h2>Camera and map geography</h2><p>The map shows cameras enabled for this traffic pilot. Names and coordinates come from the MDOT CHART directory. During monitoring, select a camera to see cumulative counts over analyzed video, coverage gaps and the latest analyzed frame. Archive previews and pilot statistics describe recordings from December 3, 2026.</p><p>The map uses OpenStreetMap geography and tiles. Region, route and search filters update both the map and directory.</p><a class="card-link" href="https://chart.maryland.gov/TrafficCameras/GetTrafficCameras">Open MDOT CHART camera directory</a><a class="card-link" href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors and license</a></article>
       </div>
     </section>

@@ -51,7 +51,8 @@ python webcam_site/configure_container.py --stop-live
 
 Each start command returns a job ID and the public status URL. When a two-minute
 round completes, capture pauses. A visitor can click **Continue for 2 minutes**
-on the map to start the next round. The browser sends a same-origin JSON
+on [Pilot results](https://test.sites.cerra.cloud/#pilot) or the workspace map
+to start the next round. The browser sends a same-origin JSON
 `POST /api/live/continue` with only `{"job_id":"<completed-round-id>"}`.
 The public route requires no token. It accepts the ID of the latest completed
 120-second round in an operator-started session and starts exactly one more
