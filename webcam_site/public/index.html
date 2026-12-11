@@ -32,6 +32,11 @@
           <h1>Maryland traffic <br>observatory</h1>
           <p>Select a pilot camera to see its latest traffic analysis.</p>
           <div class="capture">Camera locations · <time id="catalog-date">Loading</time></div>
+          <div id="round-controls" hidden>
+            <p id="round-label" role="status"></p>
+            <button id="continue-live" type="button" hidden disabled>Continue for 2 minutes</button>
+            <p id="continue-feedback" role="status" hidden></p>
+          </div>
         </div>
         <div class="filters">
           <label class="sr" for="camera-search">Search cameras</label>
@@ -65,16 +70,24 @@
           <p id="map-warning" role="status" hidden></p>
         </div>
         <div class="map-cards">
-          <article class="selection panel" aria-live="polite">
+          <article id="camera-selection" class="selection panel">
             <div class="section-head"><p class="eyebrow">Selected camera</p><span class="chip" id="cam-role" hidden>Pilot camera</span></div>
             <div class="camera-detail">
               <img id="cam-image" width="128" height="96" alt="" hidden>
               <div id="cam-placeholder" class="camera-placeholder" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="12" height="12" rx="2"/><path d="m15 10 6-3v10l-6-3"/></svg><span>Preview pending</span></div>
               <div><h2 id="cam-name">Select a camera</h2><p id="cam-meta">Explore the map or camera directory.</p><p id="cam-coords" class="coordinates"></p><p id="cam-status" class="camera-status"></p><p id="cam-analysis" class="camera-status" hidden></p></div>
             </div>
+            <figure id="live-preview" hidden><img id="live-frame" alt="" hidden><figcaption id="live-caption"></figcaption></figure>
             <div class="camera-actions"><a class="card-link" id="cam-action" href="https://chart.maryland.gov/TrafficCameras/GetTrafficCameras" target="_blank" rel="noopener noreferrer" hidden>Open camera on CHART</a><a class="card-link" id="cam-archive" hidden>View archive</a></div>
           </article>
-          <article class="lane-card panel">
+          <article id="live-metrics" class="panel" aria-labelledby="live-title" hidden>
+            <div class="section-head"><h2 id="live-title" class="eyebrow">Stream metrics</h2><span id="live-state" class="chip"></span></div>
+            <p class="live-count"><strong id="live-count">—</strong> <span id="live-noun"></span></p>
+            <p id="live-session-count" hidden></p>
+            <p id="live-coverage"></p><p id="live-gaps"></p><p id="live-flow" hidden></p><p id="live-types" hidden></p><p id="live-speed" hidden></p>
+            <p id="live-timing"></p>
+          </article>
+          <article id="archived-card" class="lane-card panel">
             <div class="section-head"><p class="eyebrow">Archived I-95 pilot</p><span class="chip">Dec 3, 2026</span></div>
             <div class="lane-body"><div><strong>675</strong><span>crossing events</span></div>
               <div class="spark" aria-label="L1 51, L2 89, L3 174, L4 223, L5 138 crossing events" role="img"><i style="--h:23%">1</i><i style="--h:40%">2</i><i style="--h:78%">3</i><i style="--h:100%">4</i><i style="--h:62%">5</i></div>
@@ -82,7 +95,7 @@
             <a class="card-link" href="#pilot">Explore recorded results</a>
           </article>
         </div>
-        <div class="attribution"><span>Camera locations · MDOT CHART</span><span id="analysis-status" role="status">Live analysis · Checking service status</span></div>
+        <div class="attribution"><span>Camera locations · MDOT CHART</span><span><span id="analysis-status" role="status">Live analysis · Checking service status</span><span id="analysis-throughput"></span></span></div>
       </section>
     </section>
     <section id="pilot-view" class="report view" hidden aria-labelledby="pilot-title">
@@ -103,7 +116,7 @@
         <article class="text-card panel"><p class="eyebrow">Capture</p><h2>Nighttime video archive</h2><p>The archive contains 100 clips recorded on December 3, 2026, across I-95, I-495 and I-695. Cameras recorded concurrently. The 72 minutes and 9 seconds of footage sum the durations of individual clips.</p><a class="card-link" href="data/video_index.csv" download>Download the 100-clip index (CSV)</a><a class="card-link" href="https://huggingface.co/datasets/IntelligenceLab/mdot-traffic-videos">Open public video dataset</a></article>
         <article class="text-card panel"><p class="eyebrow">Counting</p><h2>Vehicle crossings and flow</h2><p>At camera 403028, the detector follows vehicles to a counting line in each near-side lane. L1 is the auxiliary lane, and L5 borders the median. Hourly flow scales each lane’s crossing count by its observed duration.</p><a class="card-link" href="https://github.com/wuxiyang1996/mdot-traffic-analysis">Open study repository</a></article>
         <article class="text-card panel"><p class="eyebrow">Validation</p><h2>Manual count comparison</h2><p>On held-out clip 018, the detector matched 20 of 21 manually observed crossings. It missed one crossing and produced no unmatched automated events. All 20 matches agreed on lane.</p><a class="card-link" href="#pilot">View pilot results</a></article>
-        <article class="text-card panel"><p class="eyebrow">Sources</p><h2>Camera and map geography</h2><p>The map shows cameras enabled for this traffic pilot. Names and coordinates come from the MDOT CHART directory. Select a camera to see results from its most recent completed analysis window. Archive previews and pilot statistics describe recordings from December 3, 2026.</p><p>The map uses OpenStreetMap geography and tiles. Region, route and search filters update both the map and directory.</p><a class="card-link" href="https://chart.maryland.gov/TrafficCameras/GetTrafficCameras">Open MDOT CHART camera directory</a><a class="card-link" href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors and license</a></article>
+        <article class="text-card panel"><p class="eyebrow">Sources</p><h2>Camera and map geography</h2><p>The map shows cameras enabled for this traffic pilot. Names and coordinates come from the MDOT CHART directory. During monitoring, select a camera to see cumulative counts over analyzed video, coverage gaps and the latest analyzed frame. Archive previews and pilot statistics describe recordings from December 3, 2026.</p><p>The map uses OpenStreetMap geography and tiles. Region, route and search filters update both the map and directory.</p><a class="card-link" href="https://chart.maryland.gov/TrafficCameras/GetTrafficCameras">Open MDOT CHART camera directory</a><a class="card-link" href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors and license</a></article>
       </div>
     </section>
   </main>

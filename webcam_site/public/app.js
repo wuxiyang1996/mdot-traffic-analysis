@@ -7,6 +7,8 @@ const archiveById = new Map(cameras.map(camera => [camera.cameraId, camera]));
 let catalog = [], filtered = [], selectedId = cameras[0].cameraId;
 let filterMode = "region", visibleRows = 40, map, clusters;
 let backendStatus = null;
+let statusUnavailable = false, statusTimer, statusPending = false;
+let continuingJob = null, continuationErrorJob = null;
 const markers = new Map();
 const cameraSVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="12" height="12" rx="2"/><path d="m15 10 6-3v10l-6-3"/></svg>';
 
@@ -233,11 +235,134 @@ showPage();
 initializeMap();
 loadCatalog();
 
+function secondsSince(timestamp) {
+  const time = Date.parse(timestamp);
+  return Number.isFinite(time) ? Math.max(0, Math.floor((Date.now() - time) / 1000)) : null;
+}
+
+function ageText(seconds) {
+  if (seconds < 60) return seconds + "s ago";
+  if (seconds < 3600) return Math.floor(seconds / 60) + "m ago";
+  if (seconds < 86400) return Math.floor(seconds / 3600) + "h ago";
+  return Math.floor(seconds / 86400) + "d ago";
+}
+
+function showLivePreview(job, key, camera) {
+  const preview = byId("live-preview");
+  const image = byId("live-frame");
+  const version = camera?.preview_updated_at;
+  const url = job && version ? "api/live-preview/" + encodeURIComponent(job.id) + "/" + encodeURIComponent(key) + ".jpg?v=" + encodeURIComponent(version) : "";
+  if (!url) {
+    preview.hidden = true;
+    image.hidden = true;
+    image.onload = image.onerror = null;
+    image.removeAttribute("src");
+    return;
+  }
+  if (image.getAttribute("src") === url) return;
+  image.hidden = true;
+  preview.hidden = true;
+  const name = byId("cam-name").textContent;
+  image.onload = () => {
+    if (image.getAttribute("src") !== url) return;
+    image.alt = "Last analyzed video frame from " + name;
+    const time = new Date(version).toLocaleTimeString("en-US", {timeZone: "America/New_York", timeZoneName: "short"});
+    byId("live-caption").textContent = "Last analyzed frame · Published " + time;
+    image.hidden = preview.hidden = false;
+  };
+  image.onerror = () => {
+    if (image.getAttribute("src") !== url) return;
+    byId("live-caption").textContent = "Analyzed frame unavailable";
+    preview.hidden = false;
+    image.removeAttribute("src");
+  };
+  image.src = url;
+}
+
+function showLiveMetrics(job, camera, key, kind) {
+  const hasCount = Number.isInteger(camera?.count);
+  const isolatedFrames = !hasCount && camera?.sampled_frames > 0 && camera.observed_seconds === 0;
+  const age = secondsSince(camera?.updated_at);
+  const sourceAge = secondsSince(camera?.received_at);
+  const terminal = {completed: "Monitoring finished", failed: "Monitoring failed", cancelled: "Monitoring stopped", interrupted: "Monitoring interrupted"};
+  let state = terminal[job.state] || "Monitoring";
+  if (job.state === "running") {
+    if (statusUnavailable) state = "Status unavailable";
+    else if (camera?.source_status === "reconnecting") state = "Source reconnecting";
+    else if (camera?.source_status === "stalled") state = "Source stalled";
+    else if (isolatedFrames) state = "Awaiting continuous footage";
+    else if (!hasCount) state = "Awaiting analyzed video";
+    else if (age === null || sourceAge === null || age >= 60 || sourceAge >= 60) state = "Delayed results";
+  }
+  byId("live-state").textContent = state;
+  byId("live-state").dataset.fresh = String(state === "Monitoring");
+  byId("live-count").textContent = hasCount ? camera.count.toLocaleString("en-US") : "—";
+  const intersection = kind === "intersection";
+  const noun = intersection ? (camera?.count === 1 ? "entry" : "entries") : (camera?.count === 1 ? "crossing" : "crossings");
+  const session = job.live_session;
+  byId("live-title").textContent = session ? "Stream metrics · Round " + session.round : "Stream metrics";
+  byId("live-noun").textContent = "observed " + noun + (session ? " this round" : "");
+  const sessionCount = byId("live-session-count");
+  sessionCount.hidden = !(session?.round > 1);
+  if (!sessionCount.hidden) {
+    const prior = session.prior_counts?.[key];
+    const hasPrior = Number.isInteger(prior);
+    const total = (hasPrior ? prior : 0) + (hasCount ? camera.count : 0);
+    const label = intersection ? (total === 1 ? "entry" : "entries") : (total === 1 ? "crossing" : "crossings");
+    sessionCount.textContent = hasPrior || hasCount
+      ? "Session total · " + total.toLocaleString("en-US") + " observed " + label
+      : "Session total · Awaiting observations";
+  }
+  const segments = camera?.completed_segments ?? 0;
+  const coverage = camera?.observed_seconds;
+  const elapsed = job.result?.elapsed_seconds;
+  const span = Number.isFinite(elapsed) ? " over " + duration(Math.floor(elapsed)) + " of monitoring" : "";
+  byId("live-coverage").textContent = hasCount && Number.isFinite(coverage)
+    ? coverage.toFixed(1) + " s of video analyzed" + span + " · " + segments + (segments === 1 ? " segment" : " segments")
+    : "No video analyzed yet";
+  if (isolatedFrames) {
+    const n = camera.sampled_frames;
+    byId("live-coverage").textContent = n + (n === 1 ? " isolated frame analyzed" : " isolated frames analyzed") + " · 0 s of continuous footage. Counting needs consecutive frames.";
+  }
+  const gaps = camera?.gaps ?? 0;
+  const skipped = camera?.skipped_segments ?? 0;
+  byId("live-gaps").textContent = gaps + (gaps === 1 ? " tracking gap" : " tracking gaps") + " · " + skipped + (skipped === 1 ? " segment skipped" : " segments skipped") + " · " + (camera?.rejected_segments ?? 0) + " rejected";
+  const flow = byId("live-flow"), types = byId("live-types"), speed = byId("live-speed");
+  flow.hidden = types.hidden = speed.hidden = intersection || !hasCount;
+  if (!flow.hidden) {
+    flow.textContent = Number.isFinite(camera.flow_vehicles_per_minute) ? camera.flow_vehicles_per_minute.toFixed(1) + " crossings per observed minute" : "Flow unavailable";
+    const classes = Object.entries(camera.vehicle_types || {}).filter(([, count]) => count > 0);
+    types.textContent = classes.length ? "Vehicle types · " + classes.map(([label, count]) => count + " " + label.replaceAll("_", " ")).join(", ") : "No classified crossings";
+    speed.textContent = camera.speed_sample_count > 0 && Number.isFinite(camera.mean_speed_mph)
+      ? "Provisional mean speed · " + camera.mean_speed_mph.toFixed(1) + " mph (" + camera.speed_sample_count + (camera.speed_sample_count === 1 ? " sample)" : " samples)")
+      : "Provisional speed · No qualifying tracks";
+  }
+  const timing = [];
+  if (age !== null) timing.push((hasCount ? "Counts updated " : "Analysis updated ") + ageText(age));
+  if (Number.isFinite(camera?.processing_delay_s)) timing.push(camera.processing_delay_s.toFixed(1) + (hasCount ? " s from HLS receipt to count" : " s from HLS receipt to result"));
+  if (!hasCount && camera?.last_received_at) {
+    const received = secondsSince(camera.last_received_at);
+    if (received !== null) timing.push("Last HLS segment received " + ageText(received));
+  }
+  if (camera?.last_error) timing.push(camera.last_error);
+  byId("live-timing").textContent = timing.join(" · ");
+  byId("live-timing").hidden = !timing.length;
+  showLivePreview(job, key, camera);
+}
+
 function showAnalysisStatus() {
   const output = byId("cam-analysis");
   output.hidden = true;
-  if (!backendStatus) return;
-  const job = backendStatus.job;
+  const job = backendStatus?.job;
+  const liveCamera = job?.mode === "live" && backendStatus.pilot_cameras?.find(camera => camera.id === selectedId && job.camera_keys.includes(camera.key));
+  byId("live-metrics").hidden = !liveCamera;
+  byId("archived-card").hidden = !!liveCamera;
+  byId("camera-selection").classList.toggle("monitoring", !!liveCamera);
+  if (liveCamera) {
+    showLiveMetrics(job, job.result?.cameras?.[liveCamera.key], liveCamera.key, liveCamera.kind);
+    return;
+  }
+  showLivePreview(null);
   if (!job || job.mode !== "analysis") return;
   const result = Object.values(job.result?.cameras || {}).find(camera => camera.camera_id === selectedId);
   if (!result) return;
@@ -266,22 +391,78 @@ function showAnalysisStatus() {
   }
 }
 
-async function refreshAnalysisStatus() {
-  if (document.hidden) {setTimeout(refreshAnalysisStatus, 30000); return;}
+function showRoundControls() {
+  const job = backendStatus?.job;
+  const round = job?.mode === "live" && job.requested_seconds === 120 && job.live_session?.round;
+  byId("round-controls").hidden = !round;
+  if (!round) return;
+  const states = {running: "2 minutes of monitoring", completed: "Complete · Monitoring paused", cancelled: "Stopped", failed: "Failed", interrupted: "Interrupted"};
+  byId("round-label").textContent = "Round " + round + " · " + (states[job.state] || "Checking status");
+  const button = byId("continue-live");
+  button.hidden = job.state !== "completed";
+  button.disabled = button.hidden || statusUnavailable || continuingJob === job.id;
+  const feedback = byId("continue-feedback");
+  let message = "";
+  if (statusUnavailable) message = "Waiting for monitoring status.";
+  else if (continuingJob === job.id) message = "Starting the next round…";
+  else if (continuationErrorJob === job.id) message = "Could not confirm the next round. Try again.";
+  feedback.textContent = message;
+  feedback.hidden = !message;
+}
+
+byId("continue-live").addEventListener("click", async () => {
+  const job = backendStatus?.job;
+  if (statusUnavailable || job?.mode !== "live" || job.state !== "completed" ||
+      job.requested_seconds !== 120 || !job.live_session?.round || continuingJob === job.id) return;
+  continuingJob = job.id;
+  continuationErrorJob = null;
+  showRoundControls();
   try {
-    const response = await fetch("api/status", {cache: "no-store"});
+    const response = await fetch("api/live/continue", {
+      method: "POST", credentials: "omit", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({job_id: job.id}), signal: AbortSignal.timeout(10000)
+    });
+    if (!response.ok) throw new Error("Continuation unavailable");
+  } catch (error) {
+    continuingJob = null;
+    continuationErrorJob = job.id;
+  }
+  showRoundControls();
+  await refreshAnalysisStatus();
+});
+
+async function refreshAnalysisStatus() {
+  clearTimeout(statusTimer);
+  if (document.hidden || statusPending) return;
+  statusPending = true;
+  try {
+    const response = await fetch("api/status", {cache: "no-store", signal: AbortSignal.timeout(8000)});
     if (!response.ok) throw new Error("Status unavailable");
     backendStatus = await response.json();
+    statusUnavailable = false;
+    const job = backendStatus.job;
     let label = "Ready for a pilot run";
-    if (backendStatus.analysis_state === "running") label = backendStatus.job?.mode === "capture_probe" ? "Checking camera source" : "Processing pilot cameras";
+    if (job?.mode === "live") {
+      const states = {running: "Monitoring pilot streams", completed: "Monitoring finished", cancelled: "Monitoring stopped", interrupted: "Monitoring interrupted", failed: "Monitoring failed"};
+      label = states[job.state] || "Checking monitoring status";
+    }
+    else if (backendStatus.analysis_state === "running") label = job?.mode === "capture_probe" ? "Checking camera source" : "Processing pilot cameras";
     else if (backendStatus.missing.includes("yolo_endpoint")) label = "Waiting for vehicle detector";
     else if (backendStatus.missing.includes("yolo_key")) label = "Waiting for vehicle detector credentials";
     else if (backendStatus.missing.length) label = "Waiting for model service configuration";
     byId("analysis-status").textContent = "Live analysis · " + label;
-    showAnalysisStatus();
+    byId("analysis-throughput").textContent = job?.mode === "live" && Number.isFinite(job.result?.frames_per_minute)
+      ? " · " + job.result.frames + " frames processed · " + job.result.frames_per_minute.toFixed(1) + " frames/min across streams" : "";
   } catch (error) {
+    statusUnavailable = true;
     byId("analysis-status").textContent = "Live analysis · Status unavailable";
+    byId("analysis-throughput").textContent = "";
+  } finally {
+    statusPending = false;
+    showRoundControls();
+    showAnalysisStatus();
+    if (!document.hidden) statusTimer = setTimeout(refreshAnalysisStatus, backendStatus?.job?.state === "running" ? 2000 : 5000);
   }
-  setTimeout(refreshAnalysisStatus, backendStatus?.analysis_state === "running" ? 5000 : 30000);
 }
+document.addEventListener("visibilitychange", refreshAnalysisStatus);
 refreshAnalysisStatus();

@@ -70,21 +70,48 @@ class SiteHandler(BaseHTTPRequestHandler):
             self.json_response(200, {'ok': True, 'runtime': 'cpu_remote_inference'}, include_body)
         elif path == '/api/status':
             self.json_response(200, self.server.backend.status(), include_body)
+        elif match := re.fullmatch(r'/api/live-preview/(job-[0-9a-f-]{36})/([a-z0-9_]+)\.jpg', path):
+            data = self.server.backend.preview(*match.groups())
+            if data is None:
+                self.json_response(404, {'error': 'No analyzed frame available'}, include_body)
+                return
+            self.send_response(200)
+            self.send_header('Content-Type', 'image/jpeg')
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('Content-Length', str(len(data)))
+            self.end_headers()
+            if include_body:
+                self.wfile.write(data)
         else:
             self.json_response(404, {'error': 'Route not found'}, include_body)
 
     def do_POST(self):
         path = urlsplit(self.path).path
-        if path not in ('/api/admin/configure', '/api/admin/probe-gemma', '/api/admin/runs', '/api/admin/cancel'):
+        if path not in ('/api/admin/configure', '/api/admin/probe-gemma', '/api/admin/runs', '/api/admin/cancel',
+                        '/api/live/continue'):
             self.json_response(404, {'error': 'Route not found'})
             return
         try:
             length = int(self.headers.get('Content-Length', '0'))
-            if not 0 < length <= 8 * 1024 * 1024 or self.headers.get_content_type() != 'application/json':
-                raise ValueError('Expected a JSON request up to 8 MiB')
+            limit = 256 if path == '/api/live/continue' else 8 * 1024 * 1024
+            if not 0 < length <= limit or self.headers.get_content_type() != 'application/json':
+                raise ValueError('Invalid JSON request size or content type')
             envelope = json.loads(self.rfile.read(length))
             if not isinstance(envelope, dict):
                 raise ValueError('Expected a JSON object')
+            if path == '/api/live/continue':
+                origin = self.headers.get('Origin', '')
+                host = self.headers.get('Host', '')
+                local_origin = (re.fullmatch(r'(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?', host)
+                                and origin == 'http://' + host)
+                if origin != 'https://test.sites.cerra.cloud' and not local_origin:
+                    self.json_response(403, {'error': 'Open the camera workspace to continue this round'})
+                    return
+                if set(envelope) != {'job_id'} or not isinstance(envelope['job_id'], str) or not re.fullmatch(
+                        r'job-[0-9a-f-]{36}', envelope['job_id']):
+                    raise ValueError('Expected a live round ID')
+                self.json_response(202, self.server.backend.continue_live(envelope['job_id']))
+                return
             # Cerra's content gateway strips caller-supplied auth headers.
             # Keep authentication in this HTTPS JSON envelope, in memory only;
             # the same control-plane scope check still authorizes every operation.
@@ -106,7 +133,9 @@ class SiteHandler(BaseHTTPRequestHandler):
             elif path == '/api/admin/runs':
                 result = self.server.backend.start(body)
             else:
-                result = self.server.backend.stop()
+                if set(body) - {'job_id'}:
+                    raise ValueError('Unsupported cancel fields')
+                result = self.server.backend.stop(body.get('job_id'))
             self.json_response(202 if path == '/api/admin/runs' else 200, result)
         except NotReady as exc:
             self.json_response(503, {'error': str(exc)})

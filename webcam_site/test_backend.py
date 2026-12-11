@@ -13,7 +13,7 @@ from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from backend import Backend, NotReady, authorize_site_token
+from backend import Backend, Busy, NotReady, authorize_site_token
 from app import SiteHandler, ThreadingHTTPServer
 import configure_container
 
@@ -150,6 +150,63 @@ class BackendTests(unittest.TestCase):
                 self.assertEqual(opener.return_value.open.call_count, attempts)
                 self.assertEqual(sleep.call_count, attempts - 1)
 
+    def test_published_live_counts_preview_and_guarded_stop(self):
+        self.backend.configure({'yolo_key': 'test-key'})
+        first_result = threading.Event()
+        camera = 'md193_md586'
+
+        def live(cameras, seconds, out, settings, cancel, publish):
+            self.assertIsNone(seconds)
+            (out / 'previews').mkdir()
+            (out / 'previews' / (camera + '.jpg')).write_bytes(b'jpeg-fixture')
+            result = {'frames': 17, 'cameras': {camera: {'count': 2}}}
+            publish({**result, 'phase': 'live'})
+            first_result.set()
+            cancel.wait(8)
+            publish({**result, 'phase': 'stopped'})
+
+        with patch('backend.run_live', side_effect=live):
+            job = self.backend.start({'mode': 'live', 'seconds': None, 'cameras': [camera]})
+            try:
+                self.assertTrue(first_result.wait(3))
+                status = self.backend.status()
+                self.assertEqual(status['job']['state'], 'running')
+                self.assertEqual(status['job']['result']['cameras'][camera]['count'], 2)
+                self.assertTrue(status['integrations']['yolo']['verified'])
+                self.assertEqual(self.backend.preview(job['id'], camera), b'jpeg-fixture')
+                for job_id, key in ((job['id'], 'i495_md97'), (job['id'], 'i95_403028'),
+                                    ('different-job', camera), (job['id'], '../state.json')):
+                    self.assertIsNone(self.backend.preview(job_id, key))
+                with self.assertRaises(Busy):
+                    self.backend.stop('another-job')
+                self.assertFalse(self.backend.cancel.is_set())
+                with self.assertRaises(Busy):
+                    self.backend.start({'mode': 'live', 'cameras': [camera]})
+            finally:
+                self.backend.stop(job['id'])
+                self.backend.thread.join(3)
+        recovered = Backend(self.temp.name).status()['job']
+        self.assertEqual(recovered['state'], 'cancelled')
+        self.assertEqual(recovered['result']['cameras'][camera]['count'], 2)
+
+    def test_no_usable_live_segment_is_failed_and_count_is_unknown(self):
+        self.backend.configure({'yolo_key': 'test-key'})
+
+        def no_source(cameras, seconds, out, settings, cancel, publish):
+            self.assertEqual(seconds, 120)
+            publish({'phase': 'complete', 'frames': 0,
+                     'cameras': {c['key']: {'count': None} for c in cameras}})
+
+        with patch('backend.run_live', side_effect=no_source):
+            self.backend.start({'mode': 'live', 'cameras': ['md193_md586']})
+            self.backend.thread.join(2)
+        job = self.backend.status()['job']
+        self.assertEqual(job['state'], 'failed')
+        self.assertIsNone(job['result']['cameras']['md193_md586']['count'])
+        for invalid in (0, -1, True, 2.5):
+            with self.assertRaises(ValueError):
+                self.backend.start({'mode': 'live', 'seconds': invalid, 'cameras': ['md193_md586']})
+
     def test_failed_source_is_reported_without_raw_error(self):
         with patch('backend.capture_probe', side_effect=RuntimeError('sensitive upstream value')):
             self.backend.start({'mode': 'capture_probe', 'seconds': 10, 'cameras': ['i95_403028']})
@@ -177,6 +234,35 @@ class BackendTests(unittest.TestCase):
             args, kwargs = run.call_args
             self.assertNotIn('cerra_' + 'a' * 32, ' '.join(args[0]))
             self.assertIn('cerra_' + 'a' * 32, kwargs['input'])
+
+    def test_public_continuation_only_routes_an_exact_round_id_from_workspace(self):
+        job_id = 'job-00000000-0000-4000-8000-000000000000'
+        with ThreadingHTTPServer(('127.0.0.1', 0), SiteHandler) as server:
+            server.backend = self.backend
+            worker = threading.Thread(target=server.serve_forever, daemon=True)
+            worker.start()
+            origin = f'http://127.0.0.1:{server.server_port}'
+            try:
+                with patch.object(self.backend, 'continue_live', return_value={'id': 'successor'}) as resume:
+                    for posted_origin, payload, expected in (
+                            ('https://unrelated.example', {'job_id': job_id}, 403),
+                            (origin, {'job_id': job_id, 'seconds': 600}, 400),
+                            (origin, {'job_id': 'missing'}, 400),
+                            (origin, {'job_id': job_id}, 202)):
+                        req = request.Request(origin + '/api/live/continue', data=json.dumps(payload).encode(),
+                                              headers={'Content-Type': 'application/json', 'Origin': posted_origin})
+                        if expected == 202:
+                            with request.urlopen(req) as response:
+                                self.assertEqual(response.status, 202)
+                                self.assertEqual(json.load(response)['id'], 'successor')
+                        else:
+                            with self.assertRaises(error.HTTPError) as exc:
+                                request.urlopen(req)
+                            self.assertEqual(exc.exception.code, expected)
+                    resume.assert_called_once_with(job_id)
+            finally:
+                server.shutdown()
+                worker.join(2)
 
     def test_application_envelope_requires_verified_control_token(self):
         token = 'cerra_' + 'a' * 32

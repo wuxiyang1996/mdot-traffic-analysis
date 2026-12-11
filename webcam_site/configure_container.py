@@ -69,10 +69,22 @@ def main():
     parser.add_argument('--yolo-transport', choices=('png', 'jpeg90'),
                         help='Image encoding for YOLO uploads. Omit to keep the current encoding.')
     parser.add_argument('--probe-image', type=Path)
-    parser.add_argument('--capture-smoke', metavar='CAMERA_KEY')
-    parser.add_argument('--run', nargs='+', metavar='CAMERA_KEY')
-    parser.add_argument('--seconds', type=int, default=30)
+    operation = parser.add_mutually_exclusive_group()
+    operation.add_argument('--capture-smoke', metavar='CAMERA_KEY')
+    operation.add_argument('--run', nargs='+', metavar='CAMERA_KEY')
+    operation.add_argument('--live', nargs='*', metavar='CAMERA_KEY',
+                           help='Start live analysis. Omit camera keys to use all enabled cameras.')
+    operation.add_argument('--stop-live', action='store_true', help='Stop the active live job.')
+    duration = parser.add_mutually_exclusive_group()
+    duration.add_argument('--seconds', type=int, help='Live duration defaults to 120 s, analysis to 30 s.')
+    duration.add_argument('--until-stopped', action='store_true', help='Run live analysis until explicitly stopped.')
     args = parser.parse_args()
+    if args.until_stopped and args.live is None:
+        parser.error('--until-stopped requires --live')
+    if args.live is not None and args.seconds is not None and args.seconds < 1:
+        parser.error('--seconds must be positive for live analysis')
+    if args.seconds is None and not args.until_stopped:
+        args.seconds = 120 if args.live is not None else 30
     token = getpass.getpass('Cerra site deploy token (hidden): ')
     secrets = [token]
 
@@ -143,6 +155,21 @@ def main():
             probe = {'image_base64': base64.b64encode(image).decode(),
                      'mime_type': mimetypes.guess_type(args.probe_image.name)[0]}
         show(call('/api/admin/probe-gemma', probe))
+    if args.live is not None:
+        payload = {'mode': 'live', 'seconds': args.seconds}
+        if args.live:
+            payload['cameras'] = args.live
+        job = call('/api/admin/runs', payload)
+        show({'started_job': job['id'], 'mode': job['mode'], 'status_url': BASE + '/api/status'})
+        return
+    if args.stop_live:
+        job = call('/api/status').get('job') or {}
+        job_id = job.get('id')
+        if job.get('mode') != 'live' or job.get('state') != 'running' or not isinstance(job_id, str) or not job_id:
+            raise SystemExit('No active live job to stop')
+        result = call('/api/admin/cancel', {'job_id': job_id})
+        show({'job_id': job_id, 'stopping': result['stopping'], 'status_url': BASE + '/api/status'})
+        return
     if args.capture_smoke or args.run:
         payload = {'mode': 'capture_probe' if args.capture_smoke else 'analysis',
                    'cameras': [args.capture_smoke] if args.capture_smoke else args.run,

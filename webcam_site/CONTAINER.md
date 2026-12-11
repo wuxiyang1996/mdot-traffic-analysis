@@ -1,7 +1,7 @@
 # Cerra CPU container and remote model services
 
 The app at https://test.sites.cerra.cloud/ keeps the camera map and study archive,
-and adds a CPU backend for bounded pilot processing. GPU detection and Gemma
+and runs live monitoring and bounded pilot windows on a CPU backend. GPU detection and Gemma
 inference are separate host services; this image installs no model weights,
 Torch, Ultralytics or CUDA runtime.
 
@@ -13,7 +13,7 @@ measurements.
 
 - Public `/api/health` reports application health, independent of model readiness.
 - Public `/api/status` reports configured/verified model services, pilot cameras
-  and the latest bounded run. It contains no keys, image payloads or raw errors.
+  and the latest job, including in-progress live measurements. It contains no keys, image payloads or raw errors.
 - Protected configuration and probes can connect the existing Gemma endpoint.
 - A capture probe retrieves and decodes 10–15 seconds from one enabled CHART
   camera without making any inference requests.
@@ -30,10 +30,66 @@ Bo confirmed the hosted detector accepts `mdot-yolo-v1` at
 serializes its YOLO and Gemma calls on the shared host. A deployment needs
 its own configured access to those services before an analysis run can start.
 
-The website displays only completed analysis windows as counts; an unfinished
-or failed run is labeled incomplete. Capture probes have `count: null` and do
-not populate analysis counts. The public directory, status roster and worker
+During live monitoring the map updates after each successfully analyzed segment.
+For bounded analysis it shows counts after the window completes. A capture probe
+has `count: null`. The public directory, status roster and worker
 use the same enabled pilot cameras from `traffic_analysis/multicam/cameras.json`.
+
+## Live monitoring
+
+After configuring the model services, the operator can start a **two-minute live
+round** on all enabled cameras or name a subset. Only the private operator
+command can choose a different duration or request a run that lasts until stopped.
+
+```sh
+python webcam_site/configure_container.py --live
+python webcam_site/configure_container.py --live md193_md586 md355_cedar
+python webcam_site/configure_container.py --live i95_403028 --seconds 300
+python webcam_site/configure_container.py --live --until-stopped
+python webcam_site/configure_container.py --stop-live
+```
+
+Each start command returns a job ID and the public status URL. When a two-minute
+round completes, capture pauses. A visitor can click **Continue for 2 minutes**
+on the map to start the next round. The browser sends a same-origin JSON
+`POST /api/live/continue` with only `{"job_id":"<completed-round-id>"}`.
+The public route requires no token. It accepts the ID of the latest completed
+120-second round in an operator-started session and starts exactly one more
+120-second round on the same cameras. Each completed continuation can be
+continued in turn. A stale or repeated click cannot queue or overlap another
+round. During the pause, capture and inference stop and the counts hold.
+
+Each round has its own tracking state, coverage, flow, speed, vehicle classes,
+throughput and delay. The session also displays cumulative vehicle counts for
+each camera by adding crossings and entries observed across its rounds. Pause
+time and unobserved traffic between rounds contribute nothing to those totals.
+
+The selected cameras
+acquire HLS independently. The CPU worker samples at 4 FPS of source video,
+rotates between cameras and serializes requests to the shared model host.
+When analysis falls behind, a camera keeps its newest complete segment.
+After a gap the worker resets tracking and keeps previously counted vehicles.
+A forward jump longer than 0.55 seconds splits the sampled trajectory, including
+when both sides belong to the same HLS segment.
+Vehicles that pass during missing footage have no observation in these totals.
+
+| Live metric | Interpretation |
+|---|---|
+| Round count | Observed crossings of the configured directional gate on a freeway or entries into the configured polygon at an intersection in this round. A camera has no round count until at least two analyzed samples span a usable interval. |
+| Observed seconds | Source time covered by analyzed samples. Gaps between segments are excluded. |
+| Flow | Freeway crossings per minute of observed video. The denominator is independent of wall-clock processing time. |
+| Vehicle types | One Gemma 12B review per observed freeway crossing with a usable crop. Counts publish before reviews. In-progress or unavailable reviews are labeled separately. |
+| Provisional mean mph | Mean over crossings with a usable trajectory and camera calibration or scale estimate. The sample count identifies how many contributed. |
+| Frames per minute | Total successfully analyzed frames across all selected cameras divided by elapsed wall time in minutes. |
+| Processing delay | Seconds from the container receiving the HLS segment to its count update. Camera and upstream encoder delay are unknown. |
+| Source status and gaps | Latest receipt, skipped or rejected segments and tracking resets help distinguish a quiet road from missing footage. |
+
+`GET /api/status` exposes the running totals. The selected map card also shows
+the last analyzed image at `/api/live-preview/<job-id>/<camera-key>.jpg`.
+Each thumbnail carries the publication time of the most recent available analyzed image. An intersection
+card shows count and coverage. A freeway card also shows flow, types and speed.
+
+The [four-camera monitoring report](../traffic_analysis/multicam/CERRA_LIVE_MONITOR_20261211.md) records observed coverage, throughput and count-update latency from the deployed service.
 
 ## Runtime
 
@@ -44,10 +100,12 @@ outbound proxy; the application preserves those proxy settings. It accesses
 models through their public HTTPS subdomains, not private host addresses.
 
 Application state lives under `/data/traffic/jobs/`. The newest five runs are
-retained, including their short captures, tracking evidence and results. A
-restart marks a previously running job interrupted; it does not silently resume
-or count across a source-time gap. There is one process, one active job and at
-most 15 queued HLS segments. Persistent congestion fails explicitly.
+retained. Bounded runs keep their short captures and tracking evidence. Live
+rounds persist the latest totals and one replaceable JPEG per camera. The
+live readers keep at most one pending segment each. A restart marks the
+previous job interrupted and preserves the last published totals. An operator's
+new live session begins a new set of cumulative counts. The service accepts one
+active job at a time.
 
 GPU VRAM is `null` because the models run outside this container. Request latency
 includes outbound network and service time; capture-to-result latency starts at
@@ -60,16 +118,17 @@ The following routes require a Cerra **site deploy token**, verified against the
 control plane for this exact site. Cerra's content gateway removes caller-supplied
 authentication headers, so the HTTPS request uses the JSON envelope
 `{"auth":{"site_token":"<private token>"},"payload":{...}}`. The helper constructs
-this envelope in memory; the server never logs or persists it. Anonymous site
-visitors and spoofed identity headers cannot configure services or start jobs.
-The Gemma API key is separate and is not a substitute for the site deploy token.
+this envelope in memory. Operators use these routes to configure services and
+start sessions. Public visitors can continue a completed two-minute round
+through the narrowly scoped browser action described above. The Gemma API key
+and Cerra site deploy token are separate credentials.
 
 | Route | Purpose |
 |---|---|
 | `POST /api/admin/configure` | Update model credentials/configuration in process memory |
 | `POST /api/admin/probe-gemma` | Read usage and optionally classify one supplied crop |
-| `POST /api/admin/runs` | Start one bounded capture probe or analysis run |
-| `POST /api/admin/cancel` | Signal cancellation of the current run |
+| `POST /api/admin/runs` | Start a capture probe, bounded analysis or live session |
+| `POST /api/admin/cancel` | Signal cancellation, optionally guarded by the current job ID |
 
 No management token is embedded in source or persisted by the application.
 Model credentials are read from operator-injected environment variables or a
@@ -90,8 +149,8 @@ the host/platform's supported mechanism; do not bake them into a Dockerfile:
 Gemma uses `https://gemma.cerra.cloud/v1`. The production alias `gemma4-12b`
 serves Q4_K_M. The same key works with `gemma4-12b-bf16`. A model switch incurs
 a reload on the shared card. Model URLs must use HTTPS on a Cerra domain.
-The client rejects redirects to prevent credential forwarding. Every model operation uses the same inference lock. The model client handles HTTP 429, 502, 503 and 504 with at most three attempts and
-honors supported `Retry-After` delays. The operator tool can retry a transient
+The client rejects redirects to prevent credential forwarding. Every model operation uses the same inference lock. Bounded jobs handle HTTP 429, 502, 503 and 504 with at most three attempts and
+honor supported `Retry-After` delays. Live monitoring limits each model call to one attempt and continues with new footage after a failure. The operator tool can retry a transient
 failure while polling job status. Creating a job sends one POST. Authorization
 errors and long/unknown retry delays fail rather than creating a retry storm.
 
@@ -179,7 +238,9 @@ pip install -r webcam_site/requirements.txt
 DATA_DIR=.runtime/site-preview PORT=8080 python webcam_site/app.py
 python -m unittest traffic_analysis.multicam.test_engine \
   traffic_analysis.multicam.test_capture traffic_analysis.multicam.test_remote \
-  traffic_analysis.multicam.test_remote_worker webcam_site.test_backend
+  traffic_analysis.multicam.test_remote_worker traffic_analysis.multicam.test_live_source \
+  traffic_analysis.multicam.test_live_worker webcam_site.test_backend webcam_site.test_live_cli \
+  webcam_site.test_live_continue
 ```
 
 Tests cover camera timing/counting, original-pixel detector responses, frame

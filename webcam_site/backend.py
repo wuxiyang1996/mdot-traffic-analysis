@@ -18,8 +18,11 @@ from traffic_analysis.multicam.remote import (
     DEFAULT_GEMMA_MODEL, YOLO_ENDPOINT, YOLO_PROTOCOL, GemmaClient, ModelSettings, RemoteServiceError,
 )
 from traffic_analysis.multicam.remote_worker import Cancelled, capture_probe, run
+from traffic_analysis.multicam.live_worker import run_live
 
 SITE_ID = 'e113fb69-67ee-47df-9fc9-01543252c17e'
+LIVE_ROUND_SECONDS = 120
+LIVE_OPTIONS = ('gemma_model', 'gemma_base_url', 'yolo_url', 'yolo_protocol', 'yolo_batch', 'yolo_transport')
 CAMERAS_FILE = Path(__file__).resolve().parent / 'traffic_analysis/multicam/cameras.json'
 if not CAMERAS_FILE.exists():
     CAMERAS_FILE = Path(__file__).resolve().parent.parent / 'traffic_analysis/multicam/cameras.json'
@@ -91,6 +94,7 @@ class Backend:
         ).validate()
         self.probes = {}
         self.job = None
+        self.live_settings = None
         self.started_at = utc()
         self._recover()
 
@@ -145,6 +149,17 @@ class Backend:
             self.settings = updated
         return self.status()
 
+    def preview(self, job_id, camera_key):
+        with self.lock:
+            if (not self.job or self.job['mode'] != 'live' or self.job['id'] != job_id
+                    or camera_key not in self.active_cameras or camera_key not in self.job['camera_keys']):
+                return None
+            path = self.jobs_dir / job_id / 'previews' / (camera_key + '.jpg')
+            try:
+                return path.read_bytes()
+            except FileNotFoundError:
+                return None
+
     def probe_gemma(self, image_base64=None, mime_type='image/jpeg'):
         with self.lock:
             if self.probing or (self.thread and self.thread.is_alive()):
@@ -178,8 +193,11 @@ class Backend:
         if set(fields) - {'mode', 'cameras', 'seconds'}:
             raise ValueError('Unsupported run option')
         mode = fields.get('mode', 'analysis')
-        seconds = fields.get('seconds', 30)
-        if mode not in ('analysis', 'capture_probe') or type(seconds) is not int or not 10 <= seconds <= 60:
+        seconds = fields.get('seconds', LIVE_ROUND_SECONDS if mode == 'live' else 30)
+        if mode == 'live':
+            if seconds is not None and (type(seconds) is not int or seconds <= 0):
+                raise ValueError('Live duration must be positive seconds, or null to run until stopped')
+        elif mode not in ('analysis', 'capture_probe') or type(seconds) is not int or not 10 <= seconds <= 60:
             raise ValueError('Runs must be analysis or capture_probe, for 10–60 seconds')
         enabled = self.active_cameras
         keys = fields.get('cameras')
@@ -190,24 +208,81 @@ class Backend:
             raise ValueError('Select unique, enabled pilot camera keys')
         if mode == 'capture_probe' and (len(keys) != 1 or seconds > 15):
             raise ValueError('Capture probes use one camera for at most 15 seconds')
-        cameras = [enabled[key] for key in keys]
         with self.lock:
-            if self.probing or (self.thread and self.thread.is_alive()):
-                raise Busy('One run or probe is allowed at a time')
-            settings = replace(self.settings)
-            if mode == 'analysis' and settings.missing(any(c['kind'] == 'freeway' for c in cameras)):
-                raise NotReady('Required model services are not configured; no analysis was started')
-            self._prune()
-            ident = 'job-' + str(uuid.uuid4())
-            out = self.jobs_dir / ident
-            out.mkdir()
-            self.cancel = threading.Event()
-            self.job = {'id': ident, 'state': 'running', 'mode': mode, 'started_at': utc(),
-                        'camera_keys': keys, 'requested_seconds': seconds, 'result': None, 'error': None}
-            save_json(out / 'state.json', self.job)
-            self.thread = threading.Thread(target=self._work, args=(mode, cameras, seconds, out, settings), daemon=True)
-            self.thread.start()
-            return copy.deepcopy(self.job)
+            return self._launch(mode, keys, seconds, replace(self.settings))
+
+    def _launch(self, mode, keys, seconds, settings, session=None):
+        """Caller holds the lock through validation, disk publication and thread startup."""
+        if self.probing or (self.job and self.job.get('state') == 'running'):
+            raise Busy('One run or probe is allowed at a time')
+        if any(key not in self.active_cameras for key in keys):
+            raise NotReady('A camera in this round is no longer enabled')
+        cameras = [self.active_cameras[key] for key in keys]
+        if mode in ('analysis', 'live') and settings.missing(any(c['kind'] == 'freeway' for c in cameras)):
+            raise NotReady('Required model services are not configured; no analysis was started')
+        self._prune()
+        ident = 'job-' + str(uuid.uuid4())
+        out = self.jobs_dir / ident
+        out.mkdir()
+        job = {'id': ident, 'state': 'running', 'mode': mode, 'started_at': utc(),
+               'camera_keys': list(keys), 'requested_seconds': seconds, 'result': None, 'error': None}
+        if mode == 'live' and seconds == LIVE_ROUND_SECONDS:
+            job['live_session'] = session or {'id': ident, 'round': 1, 'previous_job_id': None,
+                                              'prior_counts': dict.fromkeys(keys)}
+            # Persist only noncredential options. Keys stay in process memory or the environment.
+            save_json(out / 'live-options.json', {field: getattr(settings, field) for field in LIVE_OPTIONS})
+        save_json(out / 'state.json', job)
+        self.live_settings = replace(settings) if 'live_session' in job else None
+        self.job = job
+        self.cancel = threading.Event()
+        self.thread = threading.Thread(target=self._work, args=(mode, cameras, seconds, out, settings), daemon=True)
+        self.thread.start()
+        return copy.deepcopy(job)
+
+    def continue_live(self, previous_job_id):
+        """Continue a completed operator-authorized round once, with the same cameras and models."""
+        with self.lock:
+            job = self.job or {}
+            session = job.get('live_session')
+            if (not isinstance(previous_job_id, str) or not session or job.get('mode') != 'live'
+                    or job.get('requested_seconds') != LIVE_ROUND_SECONDS):
+                raise Busy('No eligible two-minute live round is current')
+            if previous_job_id == session['previous_job_id'] and job['state'] in ('running', 'completed'):
+                return copy.deepcopy(job)
+            result = job.get('result') or {}
+            if (previous_job_id != job['id'] or job['state'] != 'completed'
+                    or result.get('phase') != 'complete'):
+                raise Busy('Only the current completed two-minute live round can continue')
+            settings = self.live_settings
+            if settings is not None:
+                settings = replace(settings)
+                # An operator can rotate or revoke keys between rounds.
+                if settings.yolo_url == self.settings.yolo_url:
+                    settings.yolo_key = self.settings.yolo_key
+                if settings.gemma_base_url == self.settings.gemma_base_url:
+                    settings.gemma_key = self.settings.gemma_key
+            else:
+                # Recover the original model/batching options after a restart. Credentials
+                # supplied for a different endpoint must never be redirected to this round.
+                try:
+                    options = json.loads((self.jobs_dir / job['id'] / 'live-options.json').read_text())
+                    if not isinstance(options, dict) or set(options) != set(LIVE_OPTIONS):
+                        raise ValueError()
+                    settings = replace(self.settings, **options).validate()
+                except (ValueError, OSError, TypeError) as exc:
+                    raise NotReady('Restore the original model service configuration to continue') from exc
+                if (settings.yolo_url != self.settings.yolo_url
+                        or settings.gemma_base_url != self.settings.gemma_base_url):
+                    raise NotReady('Restore the original model endpoint configuration to continue')
+            keys = job['camera_keys']
+            prior_counts = dict(session['prior_counts'])
+            for key in keys:
+                measured = result.get('cameras', {}).get(key, {}).get('count')
+                if type(measured) is int and measured >= 0:
+                    prior_counts[key] = (prior_counts.get(key) or 0) + measured
+            next_session = {'id': session['id'], 'round': session['round'] + 1,
+                            'previous_job_id': job['id'], 'prior_counts': prior_counts}
+            return self._launch('live', keys, LIVE_ROUND_SECONDS, settings, next_session)
 
     def _prune(self):
         # Keep the last four owned jobs plus the new run. Never touch other /data files.
@@ -217,32 +292,43 @@ class Backend:
             shutil.rmtree(old)
 
     def _work(self, mode, cameras, seconds, out, settings):
+        # These belong to this run even if a new round starts as this thread exits.
+        job = self.job
+        cancel = self.cancel
         def publish(result):
             with self.lock:
-                self.job['result'] = result
-                save_json(out / 'state.json', self.job)
+                job['result'] = result
+                if mode == 'live' and result.get('frames', 0) and 'yolo' not in self.probes:
+                    self.probes['yolo'] = {'ok': True, 'checked_at': utc()}
+                save_json(out / 'state.json', job)
         try:
             if mode == 'capture_probe':
-                capture_probe(cameras[0], seconds, out, self.cancel, publish)
+                capture_probe(cameras[0], seconds, out, cancel, publish)
+            elif mode == 'live':
+                run_live(cameras, seconds, out, settings, cancel, publish)
             else:
-                run(cameras, seconds, out, settings, self.cancel, publish)
+                run(cameras, seconds, out, settings, cancel, publish)
                 with self.lock:
                     self.probes['yolo'] = {'ok': True, 'checked_at': utc()}
-            with self.lock:
-                self.job.update(state='completed', finished_at=utc())
+            outcome = {'state': 'completed'}
         except Cancelled:
-            with self.lock:
-                self.job.update(state='cancelled', error='Run cancelled; partial results are incomplete', finished_at=utc())
+            outcome = {'state': 'cancelled', 'error': 'Run cancelled; partial results are incomplete'}
         except Exception as exc:
             # Some libraries include headers/URLs in their exception text. Keep raw errors private.
             safe = str(exc) if isinstance(exc, (RemoteServiceError, NotReady)) else 'Capture or processing failed; no complete result is available'
-            with self.lock:
-                self.job.update(state='failed', error=safe, error_type=type(exc).__name__, finished_at=utc())
-        finally:
-            with self.lock:
-                save_json(out / 'state.json', self.job)
-
-    def stop(self):
+            outcome = {'state': 'failed', 'error': safe, 'error_type': type(exc).__name__}
         with self.lock:
+            if mode == 'live' and outcome['state'] == 'completed':
+                if cancel.is_set():
+                    outcome = {'state': 'cancelled'}
+                elif not (job.get('result') or {}).get('frames'):
+                    outcome = {'state': 'failed', 'error': 'No usable segment was analyzed during monitoring'}
+            job.update(outcome, finished_at=utc())
+            save_json(out / 'state.json', job)
+
+    def stop(self, job_id=None):
+        with self.lock:
+            if job_id is not None and (not self.job or job_id != self.job['id']):
+                raise Busy('The specified job is no longer current')
             self.cancel.set()
             return {'stopping': bool(self.thread and self.thread.is_alive())}

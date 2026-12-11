@@ -47,12 +47,21 @@ the directory. `--input` can normalize a previously downloaded CHART export.
 - Green pins represent directory cameras; amber pins indicate cameras with a
   study archive. These colors do not indicate live stream health.
 - The selected card opens CHART's official viewer in another tab. Archive
-  thumbnails are labeled with their recording date; other previews are explicit
-  placeholders. No streaming proxy or browser access to GPU services is enabled.
-- The frontend now reads container readiness and completed pilot-window counts.
-  YOLO must be configured before analysis can start. Gemma is called through its
-  remote endpoint; host GPU memory remains unavailable. Directory presence does
-  not establish that a stream currently plays. No simulated results are shown.
+  thumbnails are labeled with their recording date. During live monitoring each
+  camera displays its latest analyzed video frame and time.
+- An operator starts the first live round. It runs for two minutes by default
+  and then pauses. After a 120-second round completes, a visitor can click
+  **Continue for 2 minutes** to resume on the same cameras. The browser sends
+  `POST /api/live/continue` with only the completed round's `job_id` and no
+  token. Each click can start one fixed two-minute round. Repeat clicks cannot
+  queue or overlap rounds. Operators can choose other durations privately.
+- The frontend polls live counts, source coverage and processing delay. On
+  freeways it also shows observed flow, vehicle classes and provisional speed.
+  Intersections show entries only. The map distinguishes counts observed this
+  round from cumulative counts across the session. Time spent paused contributes
+  no observations. Coverage, speed and throughput are per round. The status card reports total analyzed
+  frames per elapsed minute. Bounded analysis windows and archived footage
+  have separate labels. See the [operator commands and metric definitions](CONTAINER.md#live-monitoring).
 - The server preserves HTTP byte ranges for the pilot MP4. The CPU container has
   public HTTP egress for CHART capture and the keyed model endpoints; it has no
   locally loaded GPU models.
